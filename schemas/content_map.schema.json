@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitsnlogic.dev/schemas/content_map.schema.json",
+  "title": "Content Map",
+  "description": "Topic backlog and status ledger for Bitsnlogic YouTube Shorts.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "topic", "status", "source", "created_at"],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^topic_[a-z0-9_-]+$",
+        "description": "Unique topic identifier."
+      },
+      "topic": {
+        "type": "string",
+        "minLength": 5,
+        "description": "Everyday tech mystery or hidden mechanism topic."
+      },
+      "angle": {
+        "type": "string",
+        "description": "Core non-programmer explanation angle."
+      },
+      "status": {
+        "type": "string",
+        "enum": ["candidate", "proven", "in_progress", "made", "archived"],
+        "description": "Lifecycle status of the topic."
+      },
+      "source": {
+        "type": "string",
+        "enum": ["seed", "outlier_research", "hit_remix", "manual"],
+        "description": "Origin of the topic."
+      },
+      "priority": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 50
+      },
+      "parent_video_id": {
+        "type": ["string", "null"],
+        "description": "Source YouTube video ID if spawned from a hit remix or outlier."
+      },
+      "run_id": {
+        "type": ["string", "null"],
+        "description": "Associated run_id once selected for production."
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "updated_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  }
+}
