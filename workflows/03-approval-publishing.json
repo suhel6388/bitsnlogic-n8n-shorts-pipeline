@@ -1,0 +1,536 @@
+{
+  "name": "03 - Bitsnlogic Approval & Publishing",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "w3_exec_trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [-1200, 120]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bitsnlogic/test-approval",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "w3_test_webhook",
+      "name": "Test Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1200, 300],
+      "webhookId": "bitsnlogic-test-approval"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM runs WHERE run_id = $1 LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$json.run_id || $json.body?.run_id] }}"
+        }
+      },
+      "id": "w3_load_run",
+      "name": "Load Run For Approval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-960, 200],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ ($env.TECH_SHORTS_WORKER_URL || 'http://worker:3099') + '/artifacts/' + $json.episode_id + '/' + $json.episode_id + '.mp4' }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video"
+            }
+          }
+        }
+      },
+      "id": "w3_fetch_mp4_approval",
+      "name": "Fetch MP4 For Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-720, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendVideo",
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "binaryData": true,
+        "binaryPropertyName": "video",
+        "additionalFields": {
+          "caption": "=*{{ $json.episode_id }}* ({{ $json.style }})\n*Title:* {{ $json.packaging?.title }}\n*Cover Line:* {{ $json.packaging?.cover_line }} @ {{ $json.packaging?.cover_timestamp_sec }}s\n\n{{ $json.packaging?.description }}",
+          "parse_mode": "Markdown"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Approve",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $json.run_id }}"
+                    }
+                  },
+                  {
+                    "text": "✏️ Edit",
+                    "additionalFields": {
+                      "callback_data": "=edit:{{ $json.run_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "w3_telegram_send",
+      "name": "Approval Request (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-480, 200],
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Bitsnlogic Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE runs\nSET status = 'awaiting_approval',\n    approval = jsonb_build_object(\n      'approved', false,\n      'telegram_chat_id', $2::text,\n      'telegram_message_id', $3::int,\n      'edit_notes', COALESCE(approval->'edit_notes', '[]'::jsonb)\n    ),\n    updated_at = NOW()\nWHERE run_id = $1\nRETURNING run_id, status;",
+        "options": {
+          "queryReplacement": "={{ [$('Load Run For Approval').first().json.run_id, String($json.result?.chat?.id || $env.TELEGRAM_CHAT_ID), Number($json.result?.message_id || 0)] }}"
+        }
+      },
+      "id": "w3_mark_awaiting",
+      "name": "Save Awaiting Approval State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-240, 200],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": ["callback_query", "message"]
+      },
+      "id": "w3_telegram_trigger",
+      "name": "Approval Handler (Telegram Trigger)",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [-1200, 640],
+      "webhookId": "bitsnlogic-telegram-approval",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Bitsnlogic Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const upd = $input.first().json;\nif (upd.callback_query) {\n  const data = String(upd.callback_query.data || '');\n  const [verb, runId] = data.split(':');\n  return [{\n    json: {\n      action: verb === 'approve' ? 'approve' : 'edit_click',\n      runId,\n      callbackQueryId: upd.callback_query.id,\n      chatId: String(upd.callback_query.message?.chat?.id || $env.TELEGRAM_CHAT_ID),\n      messageId: upd.callback_query.message?.message_id\n    }\n  }];\n}\n\nconst msgText = String(upd.message?.text || '').trim();\nconst chatId = String(upd.message?.chat?.id || $env.TELEGRAM_CHAT_ID);\nreturn [{\n  json: {\n    action: msgText ? 'edit_note_reply' : 'ignore',\n    editNote: msgText,\n    chatId,\n    messageId: upd.message?.message_id\n  }\n}];"
+      },
+      "id": "w3_parse_telegram",
+      "name": "Parse Telegram Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-960, 640]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "approve",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Approve"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "edit_click",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Edit Click"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "edit_note_reply",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Edit Note Reply"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w3_switch_action",
+      "name": "Switch: Approval Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-720, 640]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callbackQueryId }}",
+        "additionalFields": {
+          "text": "Approved! Scheduling YouTube publish..."
+        }
+      },
+      "id": "w3_ack_approve",
+      "name": "Ack Approve Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-480, 480],
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Bitsnlogic Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE runs\nSET status = 'approved',\n    approval = jsonb_set(COALESCE(approval, '{}'::jsonb), '{approved}', 'true'::jsonb, true) || jsonb_build_object('approved_at', NOW()),\n    updated_at = NOW()\nWHERE run_id = $1;\n\nSELECT\n  (SELECT row_to_json(r) FROM (SELECT * FROM runs WHERE run_id = $1) r) AS run,\n  (SELECT value FROM pipeline_config WHERE key = 'channel') AS config,\n  (SELECT COALESCE(jsonb_agg(scheduled_local_date), '[]'::jsonb) FROM posted) AS posted_dates,\n  (SELECT COALESCE(jsonb_agg(scheduled_publish_at), '[]'::jsonb) FROM runs WHERE scheduled_publish_at IS NOT NULL AND run_id <> $1) AS scheduled_runs;",
+        "options": {
+          "queryReplacement": "={{ [$('Parse Telegram Event').first().json.runId] }}"
+        }
+      },
+      "id": "w3_mark_approved",
+      "name": "Mark Approved & Load Schedule",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-240, 480],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nconst cfg = row.config || {};\nconst tzOffset = cfg.timezoneOffset || '+05:30';\nconst postTime = cfg.postTime || '00:00';\nconst notBefore = $env.NOT_BEFORE_DATE || cfg.notBefore || new Date().toISOString().slice(0, 10);\n\nfunction parseOffsetMinutes(s) {\n  const m = String(s).match(/^([+-])(\\d{2}):(\\d{2})$/);\n  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));\n}\nfunction localYmd(d, offsetMin) {\n  return new Date(d.getTime() + offsetMin * 60000).toISOString().slice(0, 10);\n}\nfunction addDays(ymd, days) {\n  const [y, m, d] = ymd.split('-').map(Number);\n  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);\n}\n\nconst offsetMin = parseOffsetMinutes(tzOffset);\nconst [hhStr, mmStr] = postTime.split(':');\nconst postH = Number(hhStr || 0);\nconst postM = Number(mmStr || 0);\nconst now = new Date();\nconst todayLocal = localYmd(now, offsetMin);\nconst curLocal = new Date(now.getTime() + offsetMin * 60000);\nconst passedToday = curLocal.getUTCHours() > postH || (curLocal.getUTCHours() === postH && curLocal.getUTCMinutes() >= postM);\nconst earliest = passedToday ? addDays(todayLocal, 1) : todayLocal;\nlet candidate = notBefore > earliest ? notBefore : earliest;\n\nconst occupied = new Set();\nfor (const d of row.posted_dates || []) {\n  if (typeof d === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(d)) occupied.add(d);\n}\nfor (const ts of row.scheduled_runs || []) {\n  if (ts) occupied.add(localYmd(new Date(ts), offsetMin));\n}\nwhile (occupied.has(candidate)) candidate = addDays(candidate, 1);\n\nconst hh = String(postH).padStart(2, '0');\nconst mm = String(postM).padStart(2, '0');\nconst localPublishAt = `${candidate}T${hh}:${mm}:00${tzOffset}`;\nconst publishAtUtc = new Date(localPublishAt).toISOString();\n\nreturn [{\n  json: {\n    run: row.run,\n    scheduledLocalDate: candidate,\n    localPublishAt,\n    publishAtUtc\n  }\n}];"
+      },
+      "id": "w3_schedule_date",
+      "name": "Code: Schedule Next Free Date",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 480]
+    },
+    {
+      "parameters": {
+        "url": "={{ ($env.TECH_SHORTS_WORKER_URL || 'http://worker:3099') + '/artifacts/' + $json.run.episode_id + '/' + $json.run.episode_id + '.mp4' }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "w3_fetch_mp4_upload",
+      "name": "Fetch MP4 For YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 480]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Code: Schedule Next Free Date').first().json.run.packaging.title }}",
+        "regionCode": "IN",
+        "categoryId": "28",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Code: Schedule Next Free Date').first().json.run.packaging.description }}",
+          "tags": "={{ ($('Code: Schedule Next Free Date').first().json.run.packaging.tags || []).join(',') }}",
+          "privacyStatus": "private",
+          "publishAt": "={{ $('Code: Schedule Next Free Date').first().json.publishAtUtc }}",
+          "madeForKids": false
+        }
+      },
+      "id": "w3_youtube_upload",
+      "name": "Publish (YouTube Upload)",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [460, 480],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "CRED_YOUTUBE_OAUTH",
+          "name": "Bitsnlogic YouTube OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"snippet\": {\n    \"videoId\": \"{{ $json.id }}\",\n    \"topLevelComment\": {\n      \"snippet\": {\n        \"textOriginal\": {{ JSON.stringify($('Code: Schedule Next Free Date').first().json.run.packaging.pinned_comment) }}\n      }\n    }\n  }\n}",
+        "options": {}
+      },
+      "id": "w3_post_pinned_comment",
+      "name": "Post Pinned Comment (YouTube API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 480],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "CRED_YOUTUBE_OAUTH",
+          "name": "Bitsnlogic YouTube OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO posted (id, run_id, episode_id, topic_id, hook_id, style, youtube_video_id, title, pinned_comment_id, scheduled_local_date, published_at, evaluated)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::date, $11::timestamptz, FALSE);\n\nUPDATE runs SET status = 'published', scheduled_publish_at = $11::timestamptz, updated_at = NOW() WHERE run_id = $2;\nUPDATE content_map SET status = 'made', updated_at = NOW() WHERE id = $4;\n\nSELECT $7 AS youtube_video_id, $10 AS scheduled_local_date, $11 AS published_at;",
+        "options": {
+          "queryReplacement": "={{ ['post_' + $('Code: Schedule Next Free Date').first().json.run.episode_id, $('Code: Schedule Next Free Date').first().json.run.run_id, $('Code: Schedule Next Free Date').first().json.run.episode_id, $('Code: Schedule Next Free Date').first().json.run.topic_id, $('Code: Schedule Next Free Date').first().json.run.hook_id, $('Code: Schedule Next Free Date').first().json.run.style, $('Publish (YouTube Upload)').first().json.id, $('Code: Schedule Next Free Date').first().json.run.packaging.title, $json.id || null, $('Code: Schedule Next Free Date').first().json.scheduledLocalDate, $('Code: Schedule Next Free Date').first().json.publishAtUtc] }}"
+        }
+      },
+      "id": "w3_log_posted",
+      "name": "Log Posted & Mark Topic Made",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [940, 480],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=🚀 Scheduled on YouTube!\nVideo ID: {{ $json.youtube_video_id }}\nPublish Date (00:00 local): {{ $json.scheduled_local_date }}"
+      },
+      "id": "w3_notify_published",
+      "name": "Notify Published (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1180, 480],
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Bitsnlogic Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callbackQueryId }}",
+        "additionalFields": {
+          "text": "Send your edit note as a text reply."
+        }
+      },
+      "id": "w3_ack_edit",
+      "name": "Ack Edit Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-480, 680],
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Bitsnlogic Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE runs SET status = 'awaiting_edit_note', updated_at = NOW() WHERE run_id = $1 RETURNING run_id, episode_id;",
+        "options": {
+          "queryReplacement": "={{ [$('Parse Telegram Event').first().json.runId] }}"
+        }
+      },
+      "id": "w3_mark_awaiting_edit",
+      "name": "Mark Awaiting Edit Note",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-240, 680],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').first().json.chatId }}",
+        "text": "=✏️ Reply with your edit note for *{{ $json.episode_id }}* (`{{ $json.run_id }}`). I will re-render and send it back for approval.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "w3_ask_edit_note",
+      "name": "Ask Edit Note (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [0, 680],
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Bitsnlogic Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE runs\nSET status = 'rendering',\n    approval = jsonb_set(\n      COALESCE(approval, '{}'::jsonb),\n      '{edit_notes}',\n      COALESCE(approval->'edit_notes', '[]'::jsonb) || to_jsonb($1::text),\n      true\n    ),\n    updated_at = NOW()\nWHERE run_id = (\n  SELECT run_id FROM runs WHERE status = 'awaiting_edit_note' ORDER BY updated_at DESC LIMIT 1\n)\nRETURNING run_id, $1::text AS \"editNote\";",
+        "options": {
+          "queryReplacement": "={{ [$json.editNote] }}"
+        }
+      },
+      "id": "w3_save_edit_note",
+      "name": "Attach Edit Note to Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-480, 900],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "02 - Bitsnlogic Video Production & QA",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "w3_rerender_wf2",
+      "name": "Re-render via Workflow 2",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [-240, 900]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Load Run For Approval", "type": "main", "index": 0 }]]
+    },
+    "Test Approval Webhook": {
+      "main": [[{ "node": "Load Run For Approval", "type": "main", "index": 0 }]]
+    },
+    "Load Run For Approval": {
+      "main": [[{ "node": "Fetch MP4 For Telegram", "type": "main", "index": 0 }]]
+    },
+    "Fetch MP4 For Telegram": {
+      "main": [[{ "node": "Approval Request (Telegram)", "type": "main", "index": 0 }]]
+    },
+    "Approval Request (Telegram)": {
+      "main": [[{ "node": "Save Awaiting Approval State", "type": "main", "index": 0 }]]
+    },
+    "Approval Handler (Telegram Trigger)": {
+      "main": [[{ "node": "Parse Telegram Event", "type": "main", "index": 0 }]]
+    },
+    "Parse Telegram Event": {
+      "main": [[{ "node": "Switch: Approval Action", "type": "main", "index": 0 }]]
+    },
+    "Switch: Approval Action": {
+      "main": [
+        [{ "node": "Ack Approve Callback", "type": "main", "index": 0 }],
+        [{ "node": "Ack Edit Callback", "type": "main", "index": 0 }],
+        [{ "node": "Attach Edit Note to Run", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ack Approve Callback": {
+      "main": [[{ "node": "Mark Approved & Load Schedule", "type": "main", "index": 0 }]]
+    },
+    "Mark Approved & Load Schedule": {
+      "main": [[{ "node": "Code: Schedule Next Free Date", "type": "main", "index": 0 }]]
+    },
+    "Code: Schedule Next Free Date": {
+      "main": [[{ "node": "Fetch MP4 For YouTube", "type": "main", "index": 0 }]]
+    },
+    "Fetch MP4 For YouTube": {
+      "main": [[{ "node": "Publish (YouTube Upload)", "type": "main", "index": 0 }]]
+    },
+    "Publish (YouTube Upload)": {
+      "main": [[{ "node": "Post Pinned Comment (YouTube API)", "type": "main", "index": 0 }]]
+    },
+    "Post Pinned Comment (YouTube API)": {
+      "main": [[{ "node": "Log Posted & Mark Topic Made", "type": "main", "index": 0 }]]
+    },
+    "Log Posted & Mark Topic Made": {
+      "main": [[{ "node": "Notify Published (Telegram)", "type": "main", "index": 0 }]]
+    },
+    "Ack Edit Callback": {
+      "main": [[{ "node": "Mark Awaiting Edit Note", "type": "main", "index": 0 }]]
+    },
+    "Mark Awaiting Edit Note": {
+      "main": [[{ "node": "Ask Edit Note (Telegram)", "type": "main", "index": 0 }]]
+    },
+    "Attach Edit Note to Run": {
+      "main": [[{ "node": "Re-render via Workflow 2", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["bitsnlogic", "shorts-pipeline", "approval-publishing"]
+}
