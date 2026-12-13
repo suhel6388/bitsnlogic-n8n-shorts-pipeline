@@ -1,0 +1,18 @@
+# Environment & secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Dependencies & runtime
+node_modules/
+.n8n/
+pgdata/
+renders/
+output/
+tmp/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log
