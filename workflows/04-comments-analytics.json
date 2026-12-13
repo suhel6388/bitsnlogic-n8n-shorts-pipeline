@@ -473,18 +473,18 @@
     },
     {
       "parameters": {
-        "model": "gpt-4o",
+        "modelName": "={{ $env.GEMINI_TEXT_MODEL || 'models/gemini-2.5-flash' }}",
         "options": { "temperature": 0.6 }
       },
-      "id": "w4_openai_model",
-      "name": "OpenAI Chat Model (Community & Learning)",
-      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "id": "w4_gemini_model",
+      "name": "Google Gemini Chat Model (Community & Learning)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
       "position": [300, 380],
       "credentials": {
-        "openAiApi": {
-          "id": "CRED_OPENAI",
-          "name": "Bitsnlogic OpenAI"
+        "googlePalmApi": {
+          "id": "CRED_GEMINI",
+          "name": "Bitsnlogic Gemini"
         }
       }
     }
@@ -562,7 +562,7 @@
     "Flop: Extract Lesson (LLM)": {
       "main": [[{ "node": "Append Lesson to Lessons", "type": "main", "index": 0 }]]
     },
-    "OpenAI Chat Model (Community & Learning)": {
+    "Google Gemini Chat Model (Community & Learning)": {
       "ai_languageModel": [
         [{ "node": "Reply Drafter (LLM)", "type": "ai_languageModel", "index": 0 }],
         [{ "node": "Hit: Generate 3 Hooks & Remix (LLM)", "type": "ai_languageModel", "index": 0 }],
