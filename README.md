@@ -72,7 +72,7 @@ An end-to-end, 4-workflow modular n8n automation system recreating the **Bitsnlo
 1. **Configure environment**:
    ```bash
    cp .env.example .env
-   # Fill in YT_API_KEY, OPENAI_API_KEY, TAVILY_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+   # Fill in YT_API_KEY, GEMINI_API_KEY, TAVILY_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
    ```
 
 2. **Start Postgres, Worker, and n8n**:
@@ -84,7 +84,7 @@ An end-to-end, 4-workflow modular n8n automation system recreating the **Bitsnlo
 3. **Import Workflows into n8n** (`http://localhost:5678`):
    Import all 4 JSON files from `workflows/` in order (`04`, `03`, `02`, `01`) so `Execute Workflow` references resolve cleanly, and attach your n8n credentials:
    - **Bitsnlogic Postgres** (`postgres`)
-   - **Bitsnlogic OpenAI** (`openAiApi`)
+   - **Bitsnlogic Gemini** (`googlePalmApi` using `GEMINI_API_KEY`)
    - **Bitsnlogic Telegram Bot** (`telegramApi`)
    - **Bitsnlogic YouTube OAuth2** (`youTubeOAuth2Api`)
 
