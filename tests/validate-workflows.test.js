@@ -53,7 +53,9 @@ test('All 4 n8n workflow JSONs have valid structure, nodes, and connections', as
       if (node.type === '@n8n/n8n-nodes-langchain.agent') {
         assert.ok(agentTargets.has(node.name), `${file} AI Agent "${node.name}" missing ai_languageModel connection`);
       }
+      assert.notEqual(node.type, '@n8n/n8n-nodes-langchain.lmChatOpenAi', `${file} should use Gemini, not OpenAI`);
     }
+    assert.equal(raw.includes('api.openai.com'), false, `${file} should not call api.openai.com`);
   }
 });
 
