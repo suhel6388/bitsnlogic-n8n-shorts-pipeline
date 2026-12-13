@@ -89,6 +89,21 @@ test('evaluateFrameCheck enforces max 2 fix rounds', () => {
   const stop = evaluateFrameCheck({ passed: false, broken_frames: true, flagged_frames: [{ frame: 3, reason: 'Clipped caption' }] }, 2);
   assert.equal(stop.needsFix, false);
   assert.equal(stop.maxFixRoundsReached, true);
+
+  const geminiWrapped = evaluateFrameCheck(
+    {
+      candidates: [
+        {
+          content: {
+            parts: [{ text: JSON.stringify({ passed: false, broken_frames: true, feedback: 'Fix caption overlap' }) }],
+          },
+        },
+      ],
+    },
+    0,
+  );
+  assert.equal(geminiWrapped.needsFix, true);
+  assert.equal(geminiWrapped.frameFeedback, 'Fix caption overlap');
 });
 
 test('computeNextFreePublishSlot skips occupied dates and schedules 00:00 local >= notBefore', () => {
