@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitsnlogic.dev/schemas/hook_bank.schema.json",
+  "title": "Hook Bank",
+  "description": "Reusable high-retention opening hook templates extracted from niche outliers and hit remixes.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "template", "pattern_type", "source_video_id", "times_used", "created_at"],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^hook_[a-z0-9_-]+$"
+      },
+      "template": {
+        "type": "string",
+        "minLength": 8,
+        "description": "Reusable fill-in-the-blank opening hook template."
+      },
+      "example": {
+        "type": "string",
+        "description": "Concrete example of the hook."
+      },
+      "pattern_type": {
+        "type": "string",
+        "enum": [
+          "counter_intuitive",
+          "hidden_cost",
+          "everyday_illusion",
+          "myth_bust",
+          "micro_story",
+          "pattern_interrupt"
+        ]
+      },
+      "source_video_id": {
+        "type": "string",
+        "description": "YouTube video ID (outlier or own hit) that inspired this hook."
+      },
+      "outlier_multiplier": {
+        "type": ["number", "null"],
+        "minimum": 0,
+        "description": "View multiplier vs channel baseline when extracted."
+      },
+      "avg_performance_score": {
+        "type": ["number", "null"],
+        "minimum": 0
+      },
+      "times_used": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "active": {
+        "type": "boolean",
+        "default": true
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  }
+}
