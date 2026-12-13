@@ -1,12 +1,15 @@
 {
+  "id": "BitsnlogicWF0002",
   "name": "02 - Bitsnlogic Video Production & QA",
   "nodes": [
     {
-      "parameters": {},
+      "parameters": {
+        "inputSource": "passthrough"
+      },
       "id": "w2_exec_trigger",
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [-1100, 220]
     },
     {
@@ -174,15 +177,17 @@
         "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "03 - Bitsnlogic Approval & Publishing",
-          "mode": "name"
+          "value": "BitsnlogicWF0003",
+          "mode": "list",
+          "cachedResultName": "03 - Bitsnlogic Approval & Publishing",
+          "cachedResultUrl": "/workflow/BitsnlogicWF0003"
         },
         "options": {}
       },
       "id": "w2_exec_wf3",
       "name": "Execute Workflow 3 (Approval & Publish)",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.1,
+      "typeVersion": 1.2,
       "position": [1220, 340]
     },
     {
