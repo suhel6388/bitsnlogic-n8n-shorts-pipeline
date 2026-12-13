@@ -1,0 +1,252 @@
+{
+  "name": "02 - Bitsnlogic Video Production & QA",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "w2_exec_trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [-1100, 220]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bitsnlogic/test-production",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "w2_test_webhook",
+      "name": "Test Production Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1100, 420],
+      "webhookId": "bitsnlogic-test-production"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT r.*, (SELECT value FROM pipeline_config WHERE key = 'channel') AS config\nFROM runs r\nWHERE r.run_id = $1\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$json.run_id || $json.body?.run_id] }}"
+        }
+      },
+      "id": "w2_load_run",
+      "name": "Load Run & Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-860, 320],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const run = $input.first().json;\nconst triggerData = $('Execute Workflow Trigger').isExecuted\n  ? $('Execute Workflow Trigger').first().json\n  : ($('Test Production Webhook').first().json.body || $('Test Production Webhook').first().json);\nreturn [{\n  json: {\n    runId: run.run_id,\n    episodeId: run.episode_id,\n    style: run.style,\n    topic: run.topic,\n    script: run.script,\n    voice: run.config?.ttsVoice || 'af_heart',\n    fixRound: 0,\n    frameFeedback: null,\n    editNote: triggerData.editNote || null\n  }\n}];"
+      },
+      "id": "w2_init_render",
+      "name": "Init Render State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-640, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.TECH_SHORTS_WORKER_URL || 'http://worker:3099') + '/render' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"episodeId\": \"{{ $json.episodeId }}\",\n  \"style\": \"{{ $json.style }}\",\n  \"voice\": \"{{ $json.voice }}\",\n  \"topic\": {{ JSON.stringify($json.topic) }},\n  \"script\": {{ JSON.stringify($json.script) }},\n  \"fixRound\": {{ $json.fixRound }},\n  \"frameFeedback\": {{ JSON.stringify($json.frameFeedback) }},\n  \"editNote\": {{ JSON.stringify($json.editNote) }}\n}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "id": "w2_render_video",
+      "name": "Video Generation (tech-shorts Worker)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-400, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o\",\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a motion-graphics QA inspector for vertical 9:16 YouTube Shorts. Inspect the contact sheet image for broken scenes, overlapping captions, clipped text, blank frames, or bad layout. Return strict JSON: {\\\"passed\\\": true|false, \\\"broken_frames\\\": true|false, \\\"flagged_frames\\\": [{\\\"frame\\\": 1, \\\"reason\\\": \\\"...\\\"}], \\\"feedback\\\": \\\"concise fix instructions or null\\\"}\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"text\",\n          \"text\": \"Inspect contact sheet for episode {{ $json.episodeId }} (style: {{ $json.style }}, fixRound: {{ $json.fixRound }}).\"\n        },\n        {\n          \"type\": \"image_url\",\n          \"image_url\": {\n            \"url\": \"data:image/png;base64,{{ $json.contactSheetBase64 }}\"\n          }\n        }\n      ]\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "w2_vision_check",
+      "name": "Frame Check (Vision LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-160, 320],
+      "credentials": {
+        "openAiApi": {
+          "id": "CRED_OPENAI",
+          "name": "Bitsnlogic OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const init = $('Init Render State').first().json;\nconst render = $('Video Generation (tech-shorts Worker)').last().json;\nconst rawContent = $json.choices?.[0]?.message?.content || $json;\nconst parsed = typeof rawContent === 'string'\n  ? JSON.parse(rawContent.replace(/^```(?:json)?|```$/g, '').trim())\n  : rawContent;\n\nconst fixRound = Number(render.fixRound ?? init.fixRound ?? 0);\nconst flaggedFrames = Array.isArray(parsed.flagged_frames) ? parsed.flagged_frames : [];\nconst hasBrokenFrames = Boolean(parsed.broken_frames) || flaggedFrames.length > 0 || parsed.passed === false;\nconst needsFix = hasBrokenFrames && fixRound < 2;\nconst frameFeedback = parsed.feedback || (flaggedFrames.length ? flaggedFrames.map((f) => f.reason || JSON.stringify(f)).join('; ') : null);\n\nreturn [{\n  json: {\n    ...init,\n    mp4Path: render.mp4Path,\n    contactSheetPath: render.contactSheetPath,\n    durationSec: render.durationSec || init.script?.estimated_seconds || 55,\n    fixRound: needsFix ? fixRound + 1 : fixRound,\n    currentFixRound: fixRound,\n    frameCheckPassed: !hasBrokenFrames,\n    needsFix,\n    frameFeedback\n  }\n}];"
+      },
+      "id": "w2_frame_guard",
+      "name": "Code: Frame Check Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [80, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "needs_frame_fix",
+              "leftValue": "={{ $json.needsFix }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "w2_if_frame_fix",
+      "name": "IF Needs Frame Fix",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [320, 320]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Generate YouTube Shorts packaging for Bitsnlogic.\nEpisode: {{ $json.episodeId }}\nTopic: {{ $json.topic }}\nStyle: {{ $json.style }}\nScript:\n{{ JSON.stringify($json.script) }}\n\nReturn STRICT JSON:\n{\n  \"title\": \"curiosity-driven title <= 65 chars + #shorts\",\n  \"description\": \"2-3 short lines explaining the hidden tech truth + #tech #bitsnlogic #shorts\",\n  \"tags\": [\"tech\", \"everyday tech\", \"how it works\", \"bitsnlogic\", \"shorts\"],\n  \"pinned_comment\": \"short nerdy discussion question + subtle note to comment AGENT for the workflow guide\",\n  \"cover_line\": \"exact punchiest line from script for thumbnail\",\n  \"cover_timestamp_sec\": 3.5\n}",
+        "options": {
+          "systemMessage": "You are a YouTube Shorts packaging strategist for Bitsnlogic. Return strict JSON only."
+        }
+      },
+      "id": "w2_cover_caption",
+      "name": "Cover & Caption (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [560, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code: Frame Check Guard').first().json;\nconst raw = $json.output || $json;\nconst packaging = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) : raw;\nconst production = {\n  mp4_path: ctx.mp4Path,\n  contact_sheet_path: ctx.contactSheetPath,\n  duration_sec: ctx.durationSec,\n  tts_voice: ctx.voice,\n  fix_round: ctx.currentFixRound,\n  frame_check_passed: ctx.frameCheckPassed,\n  frame_feedback: ctx.frameFeedback\n};\nreturn [{\n  json: {\n    run_id: ctx.runId,\n    episode_id: ctx.episodeId,\n    production,\n    packaging\n  }\n}];"
+      },
+      "id": "w2_format_qa",
+      "name": "Format Production & Packaging",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 340]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE runs\nSET status = 'qa_passed',\n    production = $2::jsonb,\n    packaging = $3::jsonb,\n    updated_at = NOW()\nWHERE run_id = $1\nRETURNING run_id, episode_id, status;",
+        "options": {
+          "queryReplacement": "={{ [$json.run_id, JSON.stringify($json.production), JSON.stringify($json.packaging)] }}"
+        }
+      },
+      "id": "w2_save_qa",
+      "name": "Save QA & Packaging",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1000, 340],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "03 - Bitsnlogic Approval & Publishing",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "w2_exec_wf3",
+      "name": "Execute Workflow 3 (Approval & Publish)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1220, 340]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": { "temperature": 0.5 }
+      },
+      "id": "w2_openai_model",
+      "name": "OpenAI Chat Model (QA)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [560, 560],
+      "credentials": {
+        "openAiApi": {
+          "id": "CRED_OPENAI",
+          "name": "Bitsnlogic OpenAI"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Load Run & Config", "type": "main", "index": 0 }]]
+    },
+    "Test Production Webhook": {
+      "main": [[{ "node": "Load Run & Config", "type": "main", "index": 0 }]]
+    },
+    "Load Run & Config": {
+      "main": [[{ "node": "Init Render State", "type": "main", "index": 0 }]]
+    },
+    "Init Render State": {
+      "main": [[{ "node": "Video Generation (tech-shorts Worker)", "type": "main", "index": 0 }]]
+    },
+    "Video Generation (tech-shorts Worker)": {
+      "main": [[{ "node": "Frame Check (Vision LLM)", "type": "main", "index": 0 }]]
+    },
+    "Frame Check (Vision LLM)": {
+      "main": [[{ "node": "Code: Frame Check Guard", "type": "main", "index": 0 }]]
+    },
+    "Code: Frame Check Guard": {
+      "main": [[{ "node": "IF Needs Frame Fix", "type": "main", "index": 0 }]]
+    },
+    "IF Needs Frame Fix": {
+      "main": [
+        [{ "node": "Video Generation (tech-shorts Worker)", "type": "main", "index": 0 }],
+        [{ "node": "Cover & Caption (LLM)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Cover & Caption (LLM)": {
+      "main": [[{ "node": "Format Production & Packaging", "type": "main", "index": 0 }]]
+    },
+    "Format Production & Packaging": {
+      "main": [[{ "node": "Save QA & Packaging", "type": "main", "index": 0 }]]
+    },
+    "Save QA & Packaging": {
+      "main": [[{ "node": "Execute Workflow 3 (Approval & Publish)", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model (QA)": {
+      "ai_languageModel": [
+        [{ "node": "Cover & Caption (LLM)", "type": "ai_languageModel", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["bitsnlogic", "shorts-pipeline", "production-qa"]
+}
