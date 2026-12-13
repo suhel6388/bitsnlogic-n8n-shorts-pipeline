@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitsnlogic.dev/schemas/runs.schema.json",
+  "title": "Daily Pipeline Runs",
+  "description": "Stateful execution records spanning planning, video QA, approval, and publishing.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["run_id", "run_number", "episode_id", "status", "style", "created_at"],
+    "properties": {
+      "run_id": {
+        "type": "string",
+        "pattern": "^run_[0-9]{8}_[a-z0-9-]+$"
+      },
+      "run_number": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "episode_id": {
+        "type": "string",
+        "pattern": "^e[0-9]{2,}$"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "planning",
+          "planned",
+          "rendering",
+          "qa_failed",
+          "qa_passed",
+          "awaiting_approval",
+          "awaiting_edit_note",
+          "approved",
+          "published",
+          "failed"
+        ]
+      },
+      "style": {
+        "type": "string",
+        "enum": ["box-world", "box-world neon", "box-world chapters"]
+      },
+      "topic_id": {
+        "type": ["string", "null"]
+      },
+      "topic": {
+        "type": ["string", "null"]
+      },
+      "hook_id": {
+        "type": ["string", "null"]
+      },
+      "script": {
+        "type": ["object", "null"],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "word_count": { "type": "integer", "minimum": 0 },
+          "estimated_seconds": { "type": "number", "minimum": 0 },
+          "loop_bridge": { "type": "string" }
+        }
+      },
+      "fact_check": {
+        "type": ["object", "null"],
+        "properties": {
+          "passed": { "type": "boolean" },
+          "rewrite_count": { "type": "integer", "minimum": 0, "maximum": 2 },
+          "claims_checked": { "type": "integer", "minimum": 0 },
+          "feedback": { "type": ["string", "null"] }
+        }
+      },
+      "production": {
+        "type": ["object", "null"],
+        "properties": {
+          "mp4_path": { "type": "string" },
+          "contact_sheet_path": { "type": "string" },
+          "duration_sec": { "type": "number" },
+          "tts_voice": { "type": "string" },
+          "fix_round": { "type": "integer", "minimum": 0, "maximum": 2 },
+          "frame_check_passed": { "type": "boolean" },
+          "frame_feedback": { "type": ["string", "null"] }
+        }
+      },
+      "packaging": {
+        "type": ["object", "null"],
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "pinned_comment": { "type": "string" },
+          "cover_line": { "type": "string" },
+          "cover_timestamp_sec": { "type": "number", "minimum": 0 }
+        }
+      },
+      "approval": {
+        "type": ["object", "null"],
+        "properties": {
+          "approved": { "type": "boolean" },
+          "telegram_chat_id": { "type": ["string", "null"] },
+          "telegram_message_id": { "type": ["integer", "null"] },
+          "edit_notes": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "approved_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "scheduled_publish_at": {
+        "type": ["string", "null"],
+        "format": "date-time"
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "updated_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  }
+}
