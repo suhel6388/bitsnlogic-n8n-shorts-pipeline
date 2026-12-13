@@ -23,7 +23,7 @@ Each stage is isolated into its own importable n8n workflow and includes a dedic
 | 11 | `YT Video Stats & Durations` | `HTTP Request` | Calls `/videos?part=contentDetails,statistics,snippet`. |
 | 12 | `Code: Outlier Math` | `Code` | Filters `<= 180s` Shorts, computes median/avg views, keeps `views >= 3x` normal. |
 | 13 | `IF Has Outliers` | `IF` | Branches on `totalOutliers > 0`. |
-| 14 | `Hook Extractor (LLM)` | `AI Agent` + `OpenAI Chat Model` | Extracts reusable opening hook templates from today's outliers. |
+| 14 | `Hook Extractor (LLM)` | `AI Agent` + `Google Gemini Chat Model` | Extracts reusable opening hook templates from today's outliers. |
 | 15 | `Save Hooks to Hook Bank` | `Postgres` | Upserts extracted hooks into `hook_bank`. |
 | 16 | `Load Planning State` | `Postgres` | Loads `proven` topics (`content_map`), `hook_bank`, `lessons`, `run_count`. |
 | 17 | `Strategy Selector (LLM)` | `AI Agent` | Selects 1 `proven` unmade topic + 1 winning hook obeying `lessons`. |
@@ -51,7 +51,7 @@ Each stage is isolated into its own importable n8n workflow and includes a dedic
 | 3 | `Load Run & Config` | `Postgres` | Loads `runs` row and channel config. |
 | 4 | `Init Render State` | `Code` | Initializes `fixRound = 0` and optional `editNote`. |
 | 5 | `Video Generation (tech-shorts Worker)` | `HTTP Request` | Calls `POST $TECH_SHORTS_WORKER_URL/render` (`af_heart` voice, audio mix, scenes, contact sheet, MP4). |
-| 6 | `Frame Check (Vision LLM)` | `HTTP Request` | Sends contact sheet base64 PNG to OpenAI `gpt-4o` vision API. |
+| 6 | `Frame Check (Vision LLM)` | `HTTP Request` | Sends contact sheet base64 PNG to Google Gemini `gemini-2.5-flash` vision API (`GEMINI_API_KEY`). |
 | 7 | `Code: Frame Check Guard` | `Code` | Parses QA verdict and enforces max 2 fix rounds (`fixRound < 2`). |
 | 8 | `IF Needs Frame Fix` | `IF` | True loops back to `Video Generation`; False continues. |
 | 9 | `Cover & Caption (LLM)` | `AI Agent` | Generates Title, Description, Tags, Pinned Comment, Cover Line & Timestamp. |
