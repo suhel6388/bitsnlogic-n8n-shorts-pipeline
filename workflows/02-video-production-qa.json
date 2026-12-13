@@ -73,29 +73,30 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.openai.com/v1/chat/completions",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "openAiApi",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_VISION_MODEL || 'gemini-2.5-flash') + ':generateContent' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"model\": \"gpt-4o\",\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a motion-graphics QA inspector for vertical 9:16 YouTube Shorts. Inspect the contact sheet image for broken scenes, overlapping captions, clipped text, blank frames, or bad layout. Return strict JSON: {\\\"passed\\\": true|false, \\\"broken_frames\\\": true|false, \\\"flagged_frames\\\": [{\\\"frame\\\": 1, \\\"reason\\\": \\\"...\\\"}], \\\"feedback\\\": \\\"concise fix instructions or null\\\"}\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"text\",\n          \"text\": \"Inspect contact sheet for episode {{ $json.episodeId }} (style: {{ $json.style }}, fixRound: {{ $json.fixRound }}).\"\n        },\n        {\n          \"type\": \"image_url\",\n          \"image_url\": {\n            \"url\": \"data:image/png;base64,{{ $json.contactSheetBase64 }}\"\n          }\n        }\n      ]\n    }\n  ]\n}",
+        "jsonBody": "={\n  \"system_instruction\": {\n    \"parts\": [\n      {\n        \"text\": \"You are a motion-graphics QA inspector for vertical 9:16 YouTube Shorts. Inspect the contact sheet image for broken scenes, overlapping captions, clipped text, blank frames, or bad layout. Return strict JSON: {\\\"passed\\\": true|false, \\\"broken_frames\\\": true|false, \\\"flagged_frames\\\": [{\\\"frame\\\": 1, \\\"reason\\\": \\\"...\\\"}], \\\"feedback\\\": \\\"concise fix instructions or null\\\"}\"\n      }\n    ]\n  },\n  \"contents\": [\n    {\n      \"parts\": [\n        {\n          \"text\": \"Inspect contact sheet for episode {{ $json.episodeId }} (style: {{ $json.style }}, fixRound: {{ $json.fixRound }}).\"\n        },\n        {\n          \"inline_data\": {\n            \"mime_type\": \"image/png\",\n            \"data\": \"{{ $json.contactSheetBase64 }}\"\n          }\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"responseMimeType\": \"application/json\",\n    \"temperature\": 0.2\n  }\n}",
         "options": {}
       },
       "id": "w2_vision_check",
       "name": "Frame Check (Vision LLM)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [-160, 320],
-      "credentials": {
-        "openAiApi": {
-          "id": "CRED_OPENAI",
-          "name": "Bitsnlogic OpenAI"
-        }
-      }
+      "position": [-160, 320]
     },
     {
       "parameters": {
-        "jsCode": "const init = $('Init Render State').first().json;\nconst render = $('Video Generation (tech-shorts Worker)').last().json;\nconst rawContent = $json.choices?.[0]?.message?.content || $json;\nconst parsed = typeof rawContent === 'string'\n  ? JSON.parse(rawContent.replace(/^```(?:json)?|```$/g, '').trim())\n  : rawContent;\n\nconst fixRound = Number(render.fixRound ?? init.fixRound ?? 0);\nconst flaggedFrames = Array.isArray(parsed.flagged_frames) ? parsed.flagged_frames : [];\nconst hasBrokenFrames = Boolean(parsed.broken_frames) || flaggedFrames.length > 0 || parsed.passed === false;\nconst needsFix = hasBrokenFrames && fixRound < 2;\nconst frameFeedback = parsed.feedback || (flaggedFrames.length ? flaggedFrames.map((f) => f.reason || JSON.stringify(f)).join('; ') : null);\n\nreturn [{\n  json: {\n    ...init,\n    mp4Path: render.mp4Path,\n    contactSheetPath: render.contactSheetPath,\n    durationSec: render.durationSec || init.script?.estimated_seconds || 55,\n    fixRound: needsFix ? fixRound + 1 : fixRound,\n    currentFixRound: fixRound,\n    frameCheckPassed: !hasBrokenFrames,\n    needsFix,\n    frameFeedback\n  }\n}];"
+        "jsCode": "const init = $('Init Render State').first().json;\nconst render = $('Video Generation (tech-shorts Worker)').last().json;\nconst rawContent = $json.candidates?.[0]?.content?.parts?.[0]?.text || $json;\nconst parsed = typeof rawContent === 'string'\n  ? JSON.parse(rawContent.replace(/^```(?:json)?|```$/g, '').trim())\n  : rawContent;\n\nconst fixRound = Number(render.fixRound ?? init.fixRound ?? 0);\nconst flaggedFrames = Array.isArray(parsed.flagged_frames) ? parsed.flagged_frames : [];\nconst hasBrokenFrames = Boolean(parsed.broken_frames) || flaggedFrames.length > 0 || parsed.passed === false;\nconst needsFix = hasBrokenFrames && fixRound < 2;\nconst frameFeedback = parsed.feedback || (flaggedFrames.length ? flaggedFrames.map((f) => f.reason || JSON.stringify(f)).join('; ') : null);\n\nreturn [{\n  json: {\n    ...init,\n    mp4Path: render.mp4Path,\n    contactSheetPath: render.contactSheetPath,\n    durationSec: render.durationSec || init.script?.estimated_seconds || 55,\n    fixRound: needsFix ? fixRound + 1 : fixRound,\n    currentFixRound: fixRound,\n    frameCheckPassed: !hasBrokenFrames,\n    needsFix,\n    frameFeedback\n  }\n}];"
       },
       "id": "w2_frame_guard",
       "name": "Code: Frame Check Guard",
@@ -186,18 +187,18 @@
     },
     {
       "parameters": {
-        "model": "gpt-4o",
+        "modelName": "={{ $env.GEMINI_TEXT_MODEL || 'models/gemini-2.5-flash' }}",
         "options": { "temperature": 0.5 }
       },
-      "id": "w2_openai_model",
-      "name": "OpenAI Chat Model (QA)",
-      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "id": "w2_gemini_model",
+      "name": "Google Gemini Chat Model (QA)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
       "position": [560, 560],
       "credentials": {
-        "openAiApi": {
-          "id": "CRED_OPENAI",
-          "name": "Bitsnlogic OpenAI"
+        "googlePalmApi": {
+          "id": "CRED_GEMINI",
+          "name": "Bitsnlogic Gemini"
         }
       }
     }
@@ -239,7 +240,7 @@
     "Save QA & Packaging": {
       "main": [[{ "node": "Execute Workflow 3 (Approval & Publish)", "type": "main", "index": 0 }]]
     },
-    "OpenAI Chat Model (QA)": {
+    "Google Gemini Chat Model (QA)": {
       "ai_languageModel": [
         [{ "node": "Cover & Caption (LLM)", "type": "ai_languageModel", "index": 0 }]
       ]
