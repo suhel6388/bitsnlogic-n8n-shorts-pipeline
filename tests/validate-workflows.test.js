@@ -56,6 +56,11 @@ test('All 4 n8n workflow JSONs have valid structure, nodes, and connections', as
       assert.notEqual(node.type, '@n8n/n8n-nodes-langchain.lmChatOpenAi', `${file} should use Gemini, not OpenAI`);
     }
     assert.equal(raw.includes('api.openai.com'), false, `${file} should not call api.openai.com`);
+    if (Array.isArray(wf.tags)) {
+      for (const tag of wf.tags) {
+        assert.equal(typeof tag, 'object', `${file} tags must be objects (or empty array) for n8n import`);
+      }
+    }
   }
 });
 
