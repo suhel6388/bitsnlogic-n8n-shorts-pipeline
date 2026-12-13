@@ -1,0 +1,38 @@
+[
+  {
+    "id": "hook_lie_built_in",
+    "template": "That {everyday_ui} on your screen is actually lying to you—on purpose.",
+    "example": "That 99% loading bar on your screen is actually lying to you—on purpose.",
+    "pattern_type": "everyday_illusion",
+    "source_video_id": "seed_001",
+    "outlier_multiplier": 4.2,
+    "avg_performance_score": null,
+    "times_used": 0,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "hook_nobody_tells_you",
+    "template": "Nobody tells you why {tech_action} takes forever at the end, until you look inside.",
+    "example": "Nobody tells you why your phone stalls at 80% charge, until you look inside.",
+    "pattern_type": "counter_intuitive",
+    "source_video_id": "seed_002",
+    "outlier_multiplier": 3.8,
+    "avg_performance_score": null,
+    "times_used": 0,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "hook_myth_reverse",
+    "template": "Everyone thinks {common_myth}, but the real reason is way weirder.",
+    "example": "Everyone thinks Airplane Mode protects the cockpit, but the real reason is way weirder.",
+    "pattern_type": "myth_bust",
+    "source_video_id": "seed_003",
+    "outlier_multiplier": 3.5,
+    "avg_performance_score": null,
+    "times_used": 0,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  }
+]
