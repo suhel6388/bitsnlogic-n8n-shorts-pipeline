@@ -1,0 +1,38 @@
+[
+  {
+    "id": "lesson_no_jargon",
+    "rule": "Never use terms like TCP handshake, mutex, or kernel without translating them into an everyday physical analogy in the same sentence.",
+    "category": "clarity",
+    "source": "seed",
+    "source_video_id": null,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "lesson_loop_bridge",
+    "rule": "The final sentence must seamlessly lead grammatically back into the opening hook sentence so the Short loops invisibly.",
+    "category": "loop",
+    "source": "seed",
+    "source_video_id": null,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "lesson_word_budget",
+    "rule": "Keep spoken lines strictly between 170 and 210 words across 12 to 16 punchy lines so TTS voice af_heart hits ~55 seconds.",
+    "category": "pacing",
+    "source": "seed",
+    "source_video_id": null,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "lesson_first_two_seconds",
+    "rule": "Line 1 must create immediate curiosity in under 12 words with zero 'Hey guys' or channel intro.",
+    "category": "hook",
+    "source": "seed",
+    "source_video_id": null,
+    "active": true,
+    "created_at": "2026-12-13T00:00:00Z"
+  }
+]
