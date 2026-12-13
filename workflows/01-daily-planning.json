@@ -417,20 +417,20 @@
     },
     {
       "parameters": {
-        "model": "gpt-4o",
+        "modelName": "={{ $env.GEMINI_TEXT_MODEL || 'models/gemini-2.5-flash' }}",
         "options": {
           "temperature": 0.4
         }
       },
-      "id": "w1_openai_model",
-      "name": "OpenAI Chat Model (Planning)",
-      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "id": "w1_gemini_model",
+      "name": "Google Gemini Chat Model (Planning)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
       "position": [1780, 600],
       "credentials": {
-        "openAiApi": {
-          "id": "CRED_OPENAI",
-          "name": "Bitsnlogic OpenAI"
+        "googlePalmApi": {
+          "id": "CRED_GEMINI",
+          "name": "Bitsnlogic Gemini"
         }
       }
     }
@@ -520,7 +520,7 @@
     "Save Planned Run": {
       "main": [[{ "node": "Execute Workflow 2 (Production & QA)", "type": "main", "index": 0 }]]
     },
-    "OpenAI Chat Model (Planning)": {
+    "Google Gemini Chat Model (Planning)": {
       "ai_languageModel": [
         [{ "node": "Hook Extractor (LLM)", "type": "ai_languageModel", "index": 0 }],
         [{ "node": "Strategy Selector (LLM)", "type": "ai_languageModel", "index": 0 }],
