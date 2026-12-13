@@ -53,6 +53,7 @@ services:
       WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
       GENERIC_TIMEZONE: ${PIPELINE_TIMEZONE:-Asia/Kolkata}
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-change_me_32_char_encryption_key}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: postgres
       DB_POSTGRESDB_PORT: 5432
