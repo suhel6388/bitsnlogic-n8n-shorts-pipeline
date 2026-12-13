@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitsnlogic.dev/schemas/lessons.schema.json",
+  "title": "Lessons Learned",
+  "description": "Concrete editorial & production rules extracted from flops and reviews that future scripts must obey.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "rule", "category", "source", "active", "created_at"],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^lesson_[a-z0-9_-]+$"
+      },
+      "rule": {
+        "type": "string",
+        "minLength": 10,
+        "description": "Actionable imperative rule for script writer / QA."
+      },
+      "category": {
+        "type": "string",
+        "enum": ["hook", "pacing", "clarity", "accuracy", "visuals", "loop", "packaging"]
+      },
+      "source": {
+        "type": "string",
+        "enum": ["seed", "flop_analysis", "fact_check", "human_edit"]
+      },
+      "source_video_id": {
+        "type": ["string", "null"]
+      },
+      "active": {
+        "type": "boolean"
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  }
+}
