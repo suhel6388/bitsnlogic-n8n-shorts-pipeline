@@ -1,0 +1,26 @@
+{
+  "channel": "Bitsnlogic",
+  "handle": "@AmanKumar-kz1rn",
+  "niche": "Hidden reasons behind everyday technology, explained simply for non-programmers",
+  "audience": "Curious people 16-35 who use tech daily but are not engineers",
+  "targetSeconds": 55,
+  "minWords": 170,
+  "maxWords": 210,
+  "maxFactCheckRewrites": 2,
+  "maxFrameFixRounds": 2,
+  "styles": ["box-world", "box-world neon", "box-world chapters"],
+  "ttsVoice": "af_heart",
+  "madeForKids": false,
+  "postTime": "00:00",
+  "timezoneOffset": "+05:30",
+  "notBefore": "2026-12-14",
+  "autoPost": false,
+  "guideLink": "https://bitsnlogic.dev/agent-guide",
+  "nicheQueries": [
+    "why does technology work this way",
+    "hidden reason everyday tech",
+    "how does it actually work tech",
+    "tech facts nobody tells you",
+    "computer myth busted"
+  ]
+}
