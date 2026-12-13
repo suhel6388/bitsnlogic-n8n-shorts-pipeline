@@ -1,4 +1,5 @@
 {
+  "id": "BitsnlogicWF0001",
   "name": "01 - Bitsnlogic Daily Content Planning",
   "nodes": [
     {
@@ -404,15 +405,17 @@
         "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "02 - Bitsnlogic Video Production & QA",
-          "mode": "name"
+          "value": "BitsnlogicWF0002",
+          "mode": "list",
+          "cachedResultName": "02 - Bitsnlogic Video Production & QA",
+          "cachedResultUrl": "/workflow/BitsnlogicWF0002"
         },
         "options": {}
       },
       "id": "w1_exec_wf2",
       "name": "Execute Workflow 2 (Production & QA)",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.1,
+      "typeVersion": 1.2,
       "position": [3800, 340]
     },
     {
