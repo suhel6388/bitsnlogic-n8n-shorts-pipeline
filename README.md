@@ -62,12 +62,15 @@ An end-to-end, 4-workflow modular n8n automation system recreating the **Bitsnlo
 │   └── server.js                       # HTTP microservice wrapping local `tech-shorts` CLI (supports mock mode)
 ├── tests/                              # Node.js test suite (`npm test`)
 ├── docs/
+│   ├── SETUP_AND_USAGE_GUIDE.md        # Full zero-to-production setup, API keys, testing & troubleshooting
 │   └── WORKFLOWS.md                    # Complete node-by-node table & independent test webhooks
 ├── docker-compose.yml                  # Postgres + tech-shorts Worker + n8n stack
 └── .env.example                        # Required API keys and pipeline configuration
 ```
 
 ## Quick Start & How to Use the Workflows in n8n
+
+> **Full Step-by-Step Guide:** For exact API key setup (Google Cloud OAuth2, Gemini, Tavily, Telegram HTTPS webhook), node-by-node credential mapping, stage-by-stage `curl` testing, and troubleshooting, read **[docs/SETUP_AND_USAGE_GUIDE.md](docs/SETUP_AND_USAGE_GUIDE.md)**.
 
 > **Note:** Starting `docker compose up -d` mounts `./workflows` at `/data/workflows` inside the container, **but n8n starts with an empty workspace until you import the 4 workflow JSON files** (either via the UI or via the CLI command below).
 
