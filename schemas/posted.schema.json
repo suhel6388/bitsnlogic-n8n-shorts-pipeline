@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitsnlogic.dev/schemas/posted.schema.json",
+  "title": "Posted Videos",
+  "description": "Published/scheduled Bitsnlogic YouTube Shorts and their 3-day evaluation metrics.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "run_id",
+      "episode_id",
+      "youtube_video_id",
+      "title",
+      "published_at",
+      "evaluated"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "run_id": {
+        "type": "string"
+      },
+      "episode_id": {
+        "type": "string",
+        "pattern": "^e[0-9]{2,}$"
+      },
+      "topic_id": {
+        "type": ["string", "null"]
+      },
+      "hook_id": {
+        "type": ["string", "null"]
+      },
+      "style": {
+        "type": "string",
+        "enum": ["box-world", "box-world neon", "box-world chapters"]
+      },
+      "youtube_video_id": {
+        "type": "string",
+        "minLength": 5
+      },
+      "title": {
+        "type": "string"
+      },
+      "pinned_comment_id": {
+        "type": ["string", "null"]
+      },
+      "scheduled_local_date": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "description": "Local calendar date (YYYY-MM-DD) reserved at 00:00."
+      },
+      "published_at": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Scheduled or actual publish timestamp (UTC ISO-8601)."
+      },
+      "evaluated": {
+        "type": "boolean"
+      },
+      "evaluated_at": {
+        "type": ["string", "null"],
+        "format": "date-time"
+      },
+      "performance_tier": {
+        "type": ["string", "null"],
+        "enum": ["hit", "normal", "flop", null]
+      },
+      "metrics": {
+        "type": ["object", "null"],
+        "properties": {
+          "views": { "type": "integer", "minimum": 0 },
+          "likes": { "type": "integer", "minimum": 0 },
+          "shares": { "type": "integer", "minimum": 0 },
+          "subscribers_gained": { "type": "integer" },
+          "baseline_avg_views": { "type": "number", "minimum": 0 },
+          "ratio": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}
