@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bitsnlogic}
+      POSTGRES_USER: ${POSTGRES_USER:-n8n_pipeline}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-n8n_pipeline} -d ${POSTGRES_DB:-bitsnlogic}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    image: node:20-alpine
+    working_dir: /app
+    command: ["node", "worker/server.js"]
+    restart: unless-stopped
+    environment:
+      WORKER_PORT: 3099
+      TECH_SHORTS_BIN: ${TECH_SHORTS_BIN:-tech-shorts}
+      TECH_SHORTS_TTS_VOICE: ${TECH_SHORTS_TTS_VOICE:-af_heart}
+      TECH_SHORTS_OUTPUT_DIR: /data/renders
+      TECH_SHORTS_MOCK: ${TECH_SHORTS_MOCK:-false}
+    volumes:
+      - ./worker:/app/worker:ro
+      - renders:/data/renders
+    ports:
+      - "3099:3099"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3099/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: ${N8N_PORT:-5678}
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
+      GENERIC_TIMEZONE: ${PIPELINE_TIMEZONE:-Asia/Kolkata}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-change_me_32_char_encryption_key}
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-bitsnlogic}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-n8n_pipeline}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
+      YT_API_KEY: ${YT_API_KEY:-}
+      YT_CHANNEL_ID: ${YT_CHANNEL_ID:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TECH_SHORTS_WORKER_URL: http://worker:3099
+      GUIDE_LINK: ${GUIDE_LINK:-https://bitsnlogic.dev/agent-guide}
+      AUTO_POST_COMMENTS: ${AUTO_POST_COMMENTS:-false}
+      NOT_BEFORE_DATE: ${NOT_BEFORE_DATE:-2026-12-14}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - renders:/data/renders
+      - ./workflows:/data/workflows:ro
+
+volumes:
+  pgdata:
+  n8n_data:
+  renders:
