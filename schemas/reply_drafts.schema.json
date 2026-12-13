@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitsnlogic.dev/schemas/reply_drafts.schema.json",
+  "title": "Comment Reply Drafts",
+  "description": "Drafted and posted replies to viewer comments on Bitsnlogic Shorts.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "youtube_video_id",
+      "comment_id",
+      "author_name",
+      "comment_text",
+      "has_agent_keyword",
+      "reply_text",
+      "status",
+      "created_at"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "youtube_video_id": {
+        "type": "string"
+      },
+      "comment_id": {
+        "type": "string"
+      },
+      "author_name": {
+        "type": "string"
+      },
+      "comment_text": {
+        "type": "string"
+      },
+      "has_agent_keyword": {
+        "type": "boolean"
+      },
+      "reply_text": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "enum": ["draft", "posted", "skipped", "failed"]
+      },
+      "posted_reply_id": {
+        "type": ["string", "null"]
+      },
+      "created_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "posted_at": {
+        "type": ["string", "null"],
+        "format": "date-time"
+      }
+    }
+  }
+}
