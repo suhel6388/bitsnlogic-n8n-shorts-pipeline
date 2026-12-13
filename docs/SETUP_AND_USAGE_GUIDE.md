@@ -107,26 +107,34 @@ Go to **http://localhost:5678 → Credentials → Add Credential** and create th
 | `Bitsnlogic Telegram Bot` | **Telegram API** | Access Token: `<TELEGRAM_BOT_TOKEN>` |
 | `Bitsnlogic YouTube OAuth2` | **YouTube OAuth2 API** | Client ID & Secret from Google Cloud Console → Click **Connect my account** and authorize your `@AmanKumar-kz1rn` YouTube channel |
 
-### Attach Credentials & Link Sub-Workflows
+### How the 4 Workflows Connect Automatically
 
-Open each workflow in the n8n editor and verify the node connections:
+All 4 workflows ship with deterministic IDs (`BitsnlogicWF0001`–`BitsnlogicWF0004`) so their sub-workflow links are **pre-wired automatically on import**:
+- `BitsnlogicWF0001` (`01`) → calls `BitsnlogicWF0002` (`02`) via `Execute Workflow 2 (Production & QA)`
+- `BitsnlogicWF0002` (`02`) → calls `BitsnlogicWF0003` (`03`) via `Execute Workflow 3 (Approval & Publish)`
+- `BitsnlogicWF0003` (`03`, Edit reply branch) → calls `BitsnlogicWF0002` (`02`) via `Re-render via Workflow 2`
+- `BitsnlogicWF0003` (`03`, Approve branch) → logs to Postgres `posted` table → `BitsnlogicWF0004` (`04`) automatically picks up live videos (`published_at <= NOW()`) every 30 min for comments and daily at 08:00 for 3-day analytics.
+
+### Attach Credentials in n8n
+
+Open each workflow in the n8n editor and select your credentials:
 
 - **Workflow 01 (`01 - Bitsnlogic Daily Content Planning`)**:
   - Postgres nodes (`Load Pipeline Config`, `Save Hooks to Hook Bank`, `Load Planning State`, `Save Planned Run`) → `Bitsnlogic Postgres`
   - `Google Gemini Chat Model (Planning)` → `Bitsnlogic Gemini`
-  - `Execute Workflow 2 (Production & QA)` → select **`02 - Bitsnlogic Video Production & QA`** from the Workflow dropdown, then **Save**.
+  - `Execute Workflow 2 (Production & QA)` → pre-linked to `BitsnlogicWF0002` (`02 - Bitsnlogic Video Production & QA`).
 
 - **Workflow 02 (`02 - Bitsnlogic Video Production & QA`)**:
   - Postgres nodes (`Load Run & Config`, `Save QA & Packaging`) → `Bitsnlogic Postgres`
   - `Google Gemini Chat Model (QA)` → `Bitsnlogic Gemini`
-  - `Execute Workflow 3 (Approval & Publish)` → select **`03 - Bitsnlogic Approval & Publishing`** from the Workflow dropdown, then **Save**.
+  - `Execute Workflow 3 (Approval & Publish)` → pre-linked to `BitsnlogicWF0003` (`03 - Bitsnlogic Approval & Publishing`).
   - *(Note: `Frame Check (Vision LLM)` automatically reads `$env.GEMINI_API_KEY` from Docker environment.)*
 
 - **Workflow 03 (`03 - Bitsnlogic Approval & Publishing`)**:
   - Postgres nodes (`Load Run For Approval`, `Save Awaiting Approval State`, `Mark Approved & Load Schedule`, `Log Posted & Mark Topic Made`, `Mark Awaiting Edit Note`, `Attach Edit Note to Run`) → `Bitsnlogic Postgres`
   - Telegram Trigger (`Approval Handler (Telegram Trigger)`) & Telegram nodes (`Approval Request (Telegram)`, `Ack Approve Callback`, `Notify Published (Telegram)`, `Ack Edit Callback`, `Ask Edit Note (Telegram)`) → `Bitsnlogic Telegram Bot`
   - `Publish (YouTube Upload)` & `Post Pinned Comment (YouTube API)` → `Bitsnlogic YouTube OAuth2`
-  - `Re-render via Workflow 2` → select **`02 - Bitsnlogic Video Production & QA`**, then **Save**.
+  - `Re-render via Workflow 2` → pre-linked to `BitsnlogicWF0002` (`02 - Bitsnlogic Video Production & QA`).
 
 - **Workflow 04 (`04 - Bitsnlogic Comments & 3-Day Analytics`)**:
   - Postgres nodes (`Load Posted Videos & Drafts`, `Save Reply Draft`, `Mark Draft Posted`, `Find Videos Due For 3-Day Eval`, `Update Posted Evaluation`, `Save Hit Hooks & Remix Topic`, `Append Lesson to Lessons`) → `Bitsnlogic Postgres`
