@@ -1,0 +1,577 @@
+{
+  "name": "04 - Bitsnlogic Comments & 3-Day Analytics",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/30 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "w4_schedule_30m",
+      "name": "Every 30 Min Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1300, 120]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bitsnlogic/test-comments",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "w4_test_comments",
+      "name": "Test Comments Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1300, 300],
+      "webhookId": "bitsnlogic-test-comments"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  (SELECT COALESCE(jsonb_agg(p), '[]'::jsonb) FROM (SELECT youtube_video_id, title FROM posted ORDER BY published_at DESC LIMIT 20) p) AS videos,\n  (SELECT COALESCE(jsonb_agg(comment_id), '[]'::jsonb) FROM reply_drafts) AS existing_comment_ids,\n  (SELECT value FROM pipeline_config WHERE key = 'channel') AS config;",
+        "options": {}
+      },
+      "id": "w4_load_comment_ctx",
+      "name": "Load Posted Videos & Drafts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-1060, 200],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nconst videos = row.videos || [];\nreturn videos.map((v) => ({\n  json: {\n    youtube_video_id: v.youtube_video_id,\n    title: v.title,\n    existingCommentIds: row.existing_comment_ids || [],\n    config: row.config || {}\n  }\n}));"
+      },
+      "id": "w4_expand_videos",
+      "name": "Expand Posted Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-840, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/commentThreads",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "snippet,replies" },
+            { "name": "videoId", "value": "={{ $json.youtube_video_id }}" },
+            { "name": "maxResults", "value": "50" },
+            { "name": "order", "value": "time" },
+            { "name": "key", "value": "={{ $env.YT_API_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w4_fetch_comments",
+      "name": "Fetch YouTube Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-620, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Load Posted Videos & Drafts').first().json;\nconst existingSet = new Set(ctx.existing_comment_ids || []);\nconst channelId = $env.YT_CHANNEL_ID || '';\nconst cfg = ctx.config || {};\nconst autoPost = $env.AUTO_POST_COMMENTS === 'true' || Boolean(cfg.autoPost);\nconst guideLink = $env.GUIDE_LINK || cfg.guideLink || 'https://bitsnlogic.dev/agent-guide';\n\nconst comments = [];\nfor (const item of $input.all()) {\n  for (const thread of item.json.items || []) {\n    const top = thread.snippet?.topLevelComment;\n    const commentId = top?.id || thread.id;\n    const snippet = top?.snippet || {};\n    if (!commentId || existingSet.has(commentId)) continue;\n    if (channelId && snippet.authorChannelId?.value === channelId) continue;\n    const replies = thread.replies?.comments || [];\n    if (replies.some((r) => channelId && r.snippet?.authorChannelId?.value === channelId)) continue;\n    const text = snippet.textOriginal || snippet.textDisplay || '';\n    comments.push({\n      json: {\n        id: `draft_${commentId}`,\n        youtube_video_id: snippet.videoId || thread.snippet?.videoId || '',\n        comment_id: commentId,\n        author_name: snippet.authorDisplayName || 'viewer',\n        comment_text: text,\n        has_agent_keyword: /\\bagent\\b/i.test(text),\n        guide_link: guideLink,\n        auto_post: autoPost\n      }\n    });\n  }\n}\nreturn comments.length ? comments : [{ json: { empty: true } }];"
+      },
+      "id": "w4_filter_comments",
+      "name": "Code: Filter Unreplied & Detect AGENT",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-400, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "has_comment",
+              "leftValue": "={{ $json.empty }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "notTrue" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "w4_if_new_comments",
+      "name": "IF Has New Comments",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-180, 200]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Draft a YouTube comment reply for Bitsnlogic.\nViewer ({{ $json.author_name }}): {{ $json.comment_text }}\nContains AGENT keyword: {{ $json.has_agent_keyword }}\nGuide link (include ONLY if AGENT keyword is true): {{ $json.guide_link }}\n\nVoice rules:\n- Friendly, short, a bit nerdy\n- Lowercase is fine\n- Never salesy\n- Max 2 sentences\n\nReturn ONLY the reply text.",
+        "options": {
+          "systemMessage": "You write short, friendly, nerdy YouTube comment replies for Bitsnlogic. Max 2 sentences."
+        }
+      },
+      "id": "w4_reply_drafter",
+      "name": "Reply Drafter (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [60, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "const orig = $('IF Has New Comments').item.json;\nlet text = String($json.output || '').trim();\nconst sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g) || [text];\nif (sentences.length > 2) text = sentences.slice(0, 2).join(' ').trim();\nif (orig.has_agent_keyword && orig.guide_link && !text.includes(orig.guide_link)) {\n  text = `${text} here's the guide: ${orig.guide_link}`.trim();\n}\nreturn [{\n  json: {\n    ...orig,\n    reply_text: text\n  }\n}];"
+      },
+      "id": "w4_enforce_voice",
+      "name": "Code: Enforce Voice & GuideLink",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [280, 140]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO reply_drafts (id, youtube_video_id, comment_id, author_name, comment_text, has_agent_keyword, reply_text, status)\nVALUES ($1, $2, $3, $4, $5, $6, $7, 'draft')\nON CONFLICT (comment_id) DO NOTHING\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.id, $json.youtube_video_id, $json.comment_id, $json.author_name, $json.comment_text, $json.has_agent_keyword, $json.reply_text] }}"
+        }
+      },
+      "id": "w4_save_draft",
+      "name": "Save Reply Draft",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [500, 140],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "auto_post_enabled",
+              "leftValue": "={{ $('Code: Enforce Voice & GuideLink').item.json.auto_post }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "w4_if_autopost",
+      "name": "IF AutoPost Enabled",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/youtube/v3/comments?part=snippet",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"snippet\": {\n    \"parentId\": \"{{ $json.comment_id }}\",\n    \"textOriginal\": {{ JSON.stringify($json.reply_text) }}\n  }\n}",
+        "options": {}
+      },
+      "id": "w4_post_reply",
+      "name": "Post Comment Reply (YouTube API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 80],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "CRED_YOUTUBE_OAUTH",
+          "name": "Bitsnlogic YouTube OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE reply_drafts SET status = 'posted', posted_reply_id = $2, posted_at = NOW() WHERE comment_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$('Save Reply Draft').item.json.comment_id, $json.id] }}"
+        }
+      },
+      "id": "w4_mark_draft_posted",
+      "name": "Mark Draft Posted",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1160, 80],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "w4_schedule_daily",
+      "name": "Daily 08:00 Analytics Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1300, 620]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bitsnlogic/test-analytics",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "w4_test_analytics",
+      "name": "Test Analytics Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1300, 800],
+      "webhookId": "bitsnlogic-test-analytics"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  (SELECT COALESCE(jsonb_agg(d), '[]'::jsonb) FROM (\n    SELECT * FROM posted\n    WHERE evaluated = FALSE AND NOW() - published_at >= INTERVAL '3 days'\n    ORDER BY published_at ASC\n  ) d) AS due_videos,\n  (SELECT COALESCE(AVG((metrics->>'views')::numeric), 0) FROM (\n    SELECT metrics FROM posted\n    WHERE evaluated = TRUE AND metrics ? 'views'\n    ORDER BY published_at DESC LIMIT 10\n  ) last10) AS baseline_avg_views;",
+        "options": {}
+      },
+      "id": "w4_load_due_eval",
+      "name": "Find Videos Due For 3-Day Eval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-1060, 700],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nconst due = row.due_videos || [];\nif (!due.length) return [{ json: { empty: true } }];\nconst baseline = Number(row.baseline_avg_views || 0);\nconst endDate = new Date().toISOString().slice(0, 10);\nreturn due.map((v) => ({\n  json: {\n    ...v,\n    baselineAvgViews: baseline,\n    startDate: String(v.published_at).slice(0, 10),\n    endDate\n  }\n}));"
+      },
+      "id": "w4_expand_due",
+      "name": "Expand Due Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-840, 700]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "has_due",
+              "leftValue": "={{ $json.empty }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "notTrue" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "w4_if_due",
+      "name": "IF Videos Due For Eval",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-620, 700]
+    },
+    {
+      "parameters": {
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "ids", "value": "channel==MINE" },
+            { "name": "startDate", "value": "={{ $json.startDate }}" },
+            { "name": "endDate", "value": "={{ $json.endDate }}" },
+            { "name": "metrics", "value": "views,likes,shares,subscribersGained" },
+            { "name": "filters", "value": "=video=={{ $json.youtube_video_id }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w4_yt_analytics",
+      "name": "Fetch YouTube Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-400, 640],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "CRED_YOUTUBE_OAUTH",
+          "name": "Bitsnlogic YouTube OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const video = $('IF Videos Due For Eval').item.json;\nconst row = ($json.rows && $json.rows[0]) || [0, 0, 0, 0];\nconst views = Number(row[0] || 0);\nconst likes = Number(row[1] || 0);\nconst shares = Number(row[2] || 0);\nconst subscribers_gained = Number(row[3] || 0);\nconst baseline = Number(video.baselineAvgViews || 0);\n\nlet tier = 'normal';\nlet ratio = 1;\nif (baseline > 0) {\n  ratio = Number((views / baseline).toFixed(2));\n  if (ratio >= 3) tier = 'hit';\n  else if (ratio <= 0.5) tier = 'flop';\n}\n\nreturn [{\n  json: {\n    posted_id: video.id,\n    youtube_video_id: video.youtube_video_id,\n    title: video.title,\n    style: video.style,\n    performance_tier: tier,\n    metrics: {\n      views,\n      likes,\n      shares,\n      subscribers_gained,\n      baseline_avg_views: baseline,\n      ratio\n    }\n  }\n}];"
+      },
+      "id": "w4_hit_flop_math",
+      "name": "Code: Hit vs Flop Classifier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-180, 640]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE posted\nSET evaluated = TRUE,\n    evaluated_at = NOW(),\n    performance_tier = $2,\n    metrics = $3::jsonb\nWHERE id = $1\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.posted_id, $json.performance_tier, JSON.stringify($json.metrics)] }}"
+        }
+      },
+      "id": "w4_save_eval",
+      "name": "Update Posted Evaluation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [40, 640],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.performance_tier }}",
+                    "rightValue": "hit",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hit (>=3x)"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.performance_tier }}",
+                    "rightValue": "flop",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Flop (<=0.5x)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w4_switch_tier",
+      "name": "Switch: Performance Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [280, 640]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=This Bitsnlogic Short was a HIT (>= 3x normal views)!\nVideo ID: {{ $json.youtube_video_id }}\nTitle: {{ $json.title }}\nMetrics: {{ JSON.stringify($json.metrics) }}\n\nGenerate 3 new reusable hook templates and 1 proven remix topic for content_map.\nReturn STRICT JSON:\n{\n  \"hooks\": [{\"id\":\"hook_<slug>\",\"template\":\"...\",\"example\":\"...\",\"pattern_type\":\"counter_intuitive|hidden_cost|everyday_illusion|myth_bust|micro_story|pattern_interrupt\"}],\n  \"remix_topic\": {\"id\":\"topic_<slug>\",\"topic\":\"...\",\"angle\":\"...\"}\n}",
+        "options": {
+          "systemMessage": "You analyze hit YouTube Shorts for Bitsnlogic. Return strict JSON only."
+        }
+      },
+      "id": "w4_hit_generator",
+      "name": "Hit: Generate 3 Hooks & Remix (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [540, 520]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH payload AS (SELECT $1::jsonb AS data)\nINSERT INTO hook_bank (id, template, example, pattern_type, source_video_id, outlier_multiplier)\nSELECT h->>'id', h->>'template', h->>'example', COALESCE(h->>'pattern_type', 'counter_intuitive'), $2, $3\nFROM payload, jsonb_array_elements(payload.data->'hooks') AS h\nON CONFLICT (id) DO NOTHING;\n\nWITH payload AS (SELECT $1::jsonb AS data)\nINSERT INTO content_map (id, topic, angle, status, source, priority, parent_video_id)\nSELECT payload.data->'remix_topic'->>'id', payload.data->'remix_topic'->>'topic', payload.data->'remix_topic'->>'angle', 'proven', 'hit_remix', 98, $2\nFROM payload\nON CONFLICT (id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [$json.output, $('Update Posted Evaluation').item.json.youtube_video_id, $('Update Posted Evaluation').item.json.metrics.ratio] }}"
+        }
+      },
+      "id": "w4_save_hit_learnings",
+      "name": "Save Hit Hooks & Remix Topic",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [780, 520],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=This Bitsnlogic Short was a FLOP (<= 0.5x normal views).\nVideo ID: {{ $json.youtube_video_id }}\nTitle: {{ $json.title }}\nMetrics: {{ JSON.stringify($json.metrics) }}\n\nExtract 1 concrete, actionable editorial or packaging rule so future scripts avoid this mistake.\nReturn STRICT JSON:\n{\"id\":\"lesson_<slug>\",\"rule\":\"...\",\"category\":\"hook|pacing|clarity|accuracy|visuals|loop|packaging\"}",
+        "options": {
+          "systemMessage": "You diagnose underperforming YouTube Shorts for Bitsnlogic. Return strict JSON only."
+        }
+      },
+      "id": "w4_flop_extractor",
+      "name": "Flop: Extract Lesson (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [540, 760]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH payload AS (SELECT $1::jsonb AS l)\nINSERT INTO lessons (id, rule, category, source, source_video_id, active)\nSELECT l->>'id', l->>'rule', COALESCE(l->>'category', 'hook'), 'flop_analysis', $2, TRUE\nFROM payload\nON CONFLICT (id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [$json.output, $('Update Posted Evaluation').item.json.youtube_video_id] }}"
+        }
+      },
+      "id": "w4_save_lesson",
+      "name": "Append Lesson to Lessons",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [780, 760],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": { "temperature": 0.6 }
+      },
+      "id": "w4_openai_model",
+      "name": "OpenAI Chat Model (Community & Learning)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [300, 380],
+      "credentials": {
+        "openAiApi": {
+          "id": "CRED_OPENAI",
+          "name": "Bitsnlogic OpenAI"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 30 Min Trigger": {
+      "main": [[{ "node": "Load Posted Videos & Drafts", "type": "main", "index": 0 }]]
+    },
+    "Test Comments Webhook": {
+      "main": [[{ "node": "Load Posted Videos & Drafts", "type": "main", "index": 0 }]]
+    },
+    "Load Posted Videos & Drafts": {
+      "main": [[{ "node": "Expand Posted Videos", "type": "main", "index": 0 }]]
+    },
+    "Expand Posted Videos": {
+      "main": [[{ "node": "Fetch YouTube Comments", "type": "main", "index": 0 }]]
+    },
+    "Fetch YouTube Comments": {
+      "main": [[{ "node": "Code: Filter Unreplied & Detect AGENT", "type": "main", "index": 0 }]]
+    },
+    "Code: Filter Unreplied & Detect AGENT": {
+      "main": [[{ "node": "IF Has New Comments", "type": "main", "index": 0 }]]
+    },
+    "IF Has New Comments": {
+      "main": [[{ "node": "Reply Drafter (LLM)", "type": "main", "index": 0 }], []]
+    },
+    "Reply Drafter (LLM)": {
+      "main": [[{ "node": "Code: Enforce Voice & GuideLink", "type": "main", "index": 0 }]]
+    },
+    "Code: Enforce Voice & GuideLink": {
+      "main": [[{ "node": "Save Reply Draft", "type": "main", "index": 0 }]]
+    },
+    "Save Reply Draft": {
+      "main": [[{ "node": "IF AutoPost Enabled", "type": "main", "index": 0 }]]
+    },
+    "IF AutoPost Enabled": {
+      "main": [[{ "node": "Post Comment Reply (YouTube API)", "type": "main", "index": 0 }], []]
+    },
+    "Post Comment Reply (YouTube API)": {
+      "main": [[{ "node": "Mark Draft Posted", "type": "main", "index": 0 }]]
+    },
+    "Daily 08:00 Analytics Trigger": {
+      "main": [[{ "node": "Find Videos Due For 3-Day Eval", "type": "main", "index": 0 }]]
+    },
+    "Test Analytics Webhook": {
+      "main": [[{ "node": "Find Videos Due For 3-Day Eval", "type": "main", "index": 0 }]]
+    },
+    "Find Videos Due For 3-Day Eval": {
+      "main": [[{ "node": "Expand Due Videos", "type": "main", "index": 0 }]]
+    },
+    "Expand Due Videos": {
+      "main": [[{ "node": "IF Videos Due For Eval", "type": "main", "index": 0 }]]
+    },
+    "IF Videos Due For Eval": {
+      "main": [[{ "node": "Fetch YouTube Analytics", "type": "main", "index": 0 }], []]
+    },
+    "Fetch YouTube Analytics": {
+      "main": [[{ "node": "Code: Hit vs Flop Classifier", "type": "main", "index": 0 }]]
+    },
+    "Code: Hit vs Flop Classifier": {
+      "main": [[{ "node": "Update Posted Evaluation", "type": "main", "index": 0 }]]
+    },
+    "Update Posted Evaluation": {
+      "main": [[{ "node": "Switch: Performance Tier", "type": "main", "index": 0 }]]
+    },
+    "Switch: Performance Tier": {
+      "main": [
+        [{ "node": "Hit: Generate 3 Hooks & Remix (LLM)", "type": "main", "index": 0 }],
+        [{ "node": "Flop: Extract Lesson (LLM)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Hit: Generate 3 Hooks & Remix (LLM)": {
+      "main": [[{ "node": "Save Hit Hooks & Remix Topic", "type": "main", "index": 0 }]]
+    },
+    "Flop: Extract Lesson (LLM)": {
+      "main": [[{ "node": "Append Lesson to Lessons", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model (Community & Learning)": {
+      "ai_languageModel": [
+        [{ "node": "Reply Drafter (LLM)", "type": "ai_languageModel", "index": 0 }],
+        [{ "node": "Hit: Generate 3 Hooks & Remix (LLM)", "type": "ai_languageModel", "index": 0 }],
+        [{ "node": "Flop: Extract Lesson (LLM)", "type": "ai_languageModel", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["bitsnlogic", "shorts-pipeline", "comments-analytics"]
+}
