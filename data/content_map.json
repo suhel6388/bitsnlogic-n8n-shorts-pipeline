@@ -1,0 +1,62 @@
+[
+  {
+    "id": "topic_loading_bar_lie",
+    "topic": "Why progress bars stall at 99% on purpose",
+    "angle": "Progress bars are psychological trust timers, not true byte counters, because unknown tasks make users quit.",
+    "status": "proven",
+    "source": "seed",
+    "priority": 95,
+    "parent_video_id": null,
+    "run_id": null,
+    "created_at": "2026-12-13T00:00:00Z",
+    "updated_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "topic_airplane_mode_myth",
+    "topic": "The real reason airlines ask for Airplane Mode",
+    "angle": "It is less about crashing the plane and more about preventing cell towers on the ground from choking on 500mph handoffs.",
+    "status": "proven",
+    "source": "seed",
+    "priority": 90,
+    "parent_video_id": null,
+    "run_id": null,
+    "created_at": "2026-12-13T00:00:00Z",
+    "updated_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "topic_elevator_close_button",
+    "topic": "Why the elevator door-close button feels fake",
+    "angle": "ADA timing laws lock doors open for a minimum duration, turning most close buttons into placebo switches unless firefighters insert a key.",
+    "status": "proven",
+    "source": "seed",
+    "priority": 88,
+    "parent_video_id": null,
+    "run_id": null,
+    "created_at": "2026-12-13T00:00:00Z",
+    "updated_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "topic_incognito_secret",
+    "topic": "What Incognito mode actually hides (and what it leaks)",
+    "angle": "It only wipes your local browser diary; your Wi-Fi router, ISP, and visited sites still see the exact traffic.",
+    "status": "proven",
+    "source": "seed",
+    "priority": 85,
+    "parent_video_id": null,
+    "run_id": null,
+    "created_at": "2026-12-13T00:00:00Z",
+    "updated_at": "2026-12-13T00:00:00Z"
+  },
+  {
+    "id": "topic_battery_80_to_100",
+    "topic": "Why your phone charges from 0 to 80% fast and crawls to 100%",
+    "angle": "Lithium ions need gentle trickle parking when the battery parking lot gets crowded to stop heat damage.",
+    "status": "proven",
+    "source": "seed",
+    "priority": 82,
+    "parent_video_id": null,
+    "run_id": null,
+    "created_at": "2026-12-13T00:00:00Z",
+    "updated_at": "2026-12-13T00:00:00Z"
+  }
+]
