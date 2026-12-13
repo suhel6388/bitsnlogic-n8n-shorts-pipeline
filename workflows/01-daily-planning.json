@@ -1,0 +1,536 @@
+{
+  "name": "01 - Bitsnlogic Daily Content Planning",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "w1_schedule_0600",
+      "name": "Daily 06:00 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1800, 220]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bitsnlogic/test-planning",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "w1_test_webhook",
+      "name": "Test Planning Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1800, 420],
+      "webhookId": "bitsnlogic-test-planning"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  (SELECT value FROM pipeline_config WHERE key = 'channel') AS config,\n  (SELECT COUNT(*)::int FROM runs) AS run_count;",
+        "options": {}
+      },
+      "id": "w1_load_config",
+      "name": "Load Pipeline Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [-1560, 320],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nconst cfg = row.config || {};\nconst queries = cfg.nicheQueries || [\n  'why does technology work this way',\n  'hidden reason everyday tech',\n  'how does it actually work tech',\n  'tech facts nobody tells you',\n  'computer myth busted'\n];\nreturn queries.map((query) => ({\n  json: {\n    query,\n    runCount: Number(row.run_count || 0),\n    config: cfg\n  }\n}));"
+      },
+      "id": "w1_expand_queries",
+      "name": "Expand Niche Queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1340, 320]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "snippet" },
+            { "name": "type", "value": "video" },
+            { "name": "videoDuration", "value": "short" },
+            { "name": "order", "value": "viewCount" },
+            { "name": "maxResults", "value": "10" },
+            { "name": "q", "value": "={{ $json.query }}" },
+            { "name": "key", "value": "={{ $env.YT_API_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w1_yt_search",
+      "name": "YT Search Niche Shorts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1120, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const channelSet = new Set();\nfor (const item of $input.all()) {\n  const items = item.json.items || [];\n  for (const r of items) {\n    if (r.snippet?.channelId) channelSet.add(r.snippet.channelId);\n  }\n}\nconst ids = Array.from(channelSet);\nconst chunks = [];\nfor (let i = 0; i < ids.length; i += 50) {\n  chunks.push({ json: { channelIdsCsv: ids.slice(i, i + 50).join(',') } });\n}\nreturn chunks.length ? chunks : [{ json: { channelIdsCsv: '' } }];"
+      },
+      "id": "w1_extract_channels",
+      "name": "Extract Discovered Channels",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-900, 320]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "contentDetails,snippet" },
+            { "name": "id", "value": "={{ $json.channelIdsCsv }}" },
+            { "name": "key", "value": "={{ $env.YT_API_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w1_yt_channels",
+      "name": "YT Channel Uploads Playlist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-680, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  for (const ch of item.json.items || []) {\n    const uploads = ch.contentDetails?.relatedPlaylists?.uploads;\n    if (uploads) {\n      out.push({\n        json: {\n          channelId: ch.id,\n          channelTitle: ch.snippet?.title || '',\n          uploadsPlaylistId: uploads\n        }\n      });\n    }\n  }\n}\nreturn out;"
+      },
+      "id": "w1_expand_playlists",
+      "name": "Expand Uploads Playlists",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-460, 320]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/playlistItems",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "contentDetails,snippet" },
+            { "name": "playlistId", "value": "={{ $json.uploadsPlaylistId }}" },
+            { "name": "maxResults", "value": "30" },
+            { "name": "key", "value": "={{ $env.YT_API_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w1_yt_playlist_items",
+      "name": "YT Fetch Recent 30 Videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-240, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const videoIds = new Set();\nfor (const item of $input.all()) {\n  for (const row of item.json.items || []) {\n    const vid = row.contentDetails?.videoId || row.snippet?.resourceId?.videoId;\n    if (vid) videoIds.add(vid);\n  }\n}\nconst allIds = Array.from(videoIds);\nconst batches = [];\nfor (let i = 0; i < allIds.length; i += 50) {\n  batches.push({ json: { videoIdsCsv: allIds.slice(i, i + 50).join(',') } });\n}\nreturn batches;"
+      },
+      "id": "w1_batch_video_ids",
+      "name": "Batch Video IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-20, 320]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "contentDetails,statistics,snippet" },
+            { "name": "id", "value": "={{ $json.videoIdsCsv }}" },
+            { "name": "key", "value": "={{ $env.YT_API_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w1_yt_video_details",
+      "name": "YT Video Stats & Durations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseIsoDurationToSeconds(iso) {\n  if (typeof iso !== 'string') return 0;\n  const m = iso.match(/^PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?$/i);\n  if (!m) return 0;\n  return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);\n}\nfunction computeMedian(vals) {\n  if (!vals.length) return 0;\n  const s = [...vals].sort((a, b) => a - b);\n  const mid = Math.floor(s.length / 2);\n  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;\n}\nfunction computeMean(vals) {\n  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;\n}\n\nconst byChannel = new Map();\nfor (const item of $input.all()) {\n  for (const v of item.json.items || []) {\n    const durationSec = parseIsoDurationToSeconds(v.contentDetails?.duration);\n    if (durationSec <= 0 || durationSec > 180) continue;\n    const channelId = v.snippet?.channelId;\n    if (!channelId) continue;\n    const normalized = {\n      videoId: v.id,\n      title: v.snippet?.title || '',\n      description: v.snippet?.description || '',\n      channelId,\n      channelTitle: v.snippet?.channelTitle || '',\n      durationSec,\n      views: Number(v.statistics?.viewCount || 0),\n      publishedAt: v.snippet?.publishedAt || ''\n    };\n    if (!byChannel.has(channelId)) byChannel.set(channelId, []);\n    byChannel.get(channelId).push(normalized);\n  }\n}\n\nconst outliers = [];\nfor (const [channelId, list] of byChannel.entries()) {\n  const recent = [...list]\n    .sort((a, b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0))\n    .slice(0, 30);\n  const views = recent.map((x) => x.views);\n  const medianViews = computeMedian(views);\n  const averageViews = computeMean(views);\n  const normalViews = medianViews > 0 ? medianViews : averageViews;\n  if (normalViews <= 0) continue;\n  for (const short of recent) {\n    const multiplier = short.views / normalViews;\n    if (multiplier >= 3) {\n      outliers.push({\n        ...short,\n        channelMedianViews: Math.round(medianViews),\n        channelAverageViews: Math.round(averageViews),\n        channelNormalViews: Math.round(normalViews),\n        multiplier: Number(multiplier.toFixed(2))\n      });\n    }\n  }\n}\noutliers.sort((a, b) => b.multiplier - a.multiplier || b.views - a.views);\nreturn [{ json: { outliers: outliers.slice(0, 15), totalOutliers: outliers.length } }];"
+      },
+      "id": "w1_outlier_math",
+      "name": "Code: Outlier Math",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has_outliers",
+              "leftValue": "={{ $json.totalOutliers }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "w1_if_outliers",
+      "name": "IF Has Outliers",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 320]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze these outlier YouTube Shorts (>= 3x channel normal views) in the everyday tech niche:\n{{ JSON.stringify($json.outliers, null, 2) }}\n\nExtract reusable opening hook templates for Bitsnlogic (hidden reasons behind everyday tech, non-programmers 16-35).\nReturn STRICT JSON array of objects:\n[{\"id\":\"hook_<slug>\",\"template\":\"...\",\"example\":\"...\",\"pattern_type\":\"counter_intuitive|hidden_cost|everyday_illusion|myth_bust|micro_story|pattern_interrupt\",\"source_video_id\":\"...\",\"outlier_multiplier\":3.5}]",
+        "options": {
+          "systemMessage": "You are a YouTube Shorts retention analyst for Bitsnlogic. Return valid JSON only without markdown fences."
+        }
+      },
+      "id": "w1_hook_extractor",
+      "name": "Hook Extractor (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [880, 180]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH payload AS (\n  SELECT $1::jsonb AS hooks\n)\nINSERT INTO hook_bank (id, template, example, pattern_type, source_video_id, outlier_multiplier)\nSELECT\n  h->>'id',\n  h->>'template',\n  h->>'example',\n  COALESCE(h->>'pattern_type', 'counter_intuitive'),\n  COALESCE(h->>'source_video_id', 'outlier'),\n  NULLIF(h->>'outlier_multiplier', '')::numeric\nFROM payload, jsonb_array_elements(payload.hooks) AS h\nON CONFLICT (id) DO UPDATE SET\n  template = EXCLUDED.template,\n  outlier_multiplier = GREATEST(hook_bank.outlier_multiplier, EXCLUDED.outlier_multiplier);",
+        "options": {
+          "queryReplacement": "={{ [$json.output] }}"
+        }
+      },
+      "id": "w1_save_hooks",
+      "name": "Save Hooks to Hook Bank",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1120, 180],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  (SELECT jsonb_agg(c) FROM (SELECT * FROM content_map WHERE status = 'proven' ORDER BY priority DESC LIMIT 20) c) AS proven_topics,\n  (SELECT jsonb_agg(h) FROM (SELECT * FROM hook_bank WHERE active = TRUE ORDER BY outlier_multiplier DESC NULLS LAST, times_used ASC LIMIT 15) h) AS hooks,\n  (SELECT jsonb_agg(l) FROM (SELECT rule, category FROM lessons WHERE active = TRUE ORDER BY created_at DESC) l) AS lessons,\n  (SELECT COUNT(*)::int FROM runs) AS run_count;",
+        "options": {}
+      },
+      "id": "w1_load_planning_state",
+      "name": "Load Planning State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1340, 320],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Pick 1 PROVEN topic (not yet made) from content_map and pair it with 1 winning hook from hook_bank.\n\nProven topics:\n{{ JSON.stringify($json.proven_topics) }}\n\nHook bank:\n{{ JSON.stringify($json.hooks) }}\n\nLessons to respect:\n{{ JSON.stringify($json.lessons) }}\n\nReturn STRICT JSON:\n{\"topic_id\":\"...\",\"topic\":\"...\",\"angle\":\"...\",\"hook_id\":\"...\",\"hook_template\":\"...\",\"rationale\":\"...\"}",
+        "options": {
+          "systemMessage": "You are the Bitsnlogic Content Strategist. Audience: curious non-programmers 16-35. Return strict JSON only."
+        }
+      },
+      "id": "w1_strategy_selector",
+      "name": "Strategy Selector (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [1560, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.output || $json;\nconst clean = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) : raw;\nconst state = $('Load Planning State').first().json;\nreturn [{\n  json: {\n    selection: clean,\n    lessons: state.lessons || [],\n    runCount: Number(state.run_count || 0),\n    rewriteCount: 0,\n    factCheckFeedback: null\n  }\n}];"
+      },
+      "id": "w1_init_script_state",
+      "name": "Init Script State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1780, 320]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a Bitsnlogic YouTube Short script.\nTopic: {{ $json.selection.topic }}\nAngle: {{ $json.selection.angle }}\nHook template: {{ $json.selection.hook_template }}\n\nRules:\n- 12 to 16 punchy lines\n- Strictly 170 to 210 words (~55s for TTS voice af_heart)\n- Loop structure: final line must grammatically bridge back into line 1\n- Explain simply for non-programmers (16-35), zero unexplained jargon\n- Obey ALL lessons: {{ JSON.stringify($json.lessons) }}\n{{ $json.factCheckFeedback ? '\\nMANDATORY FACT-CHECK REWRITE FEEDBACK (fix these claims): ' + $json.factCheckFeedback : '' }}\n\nReturn STRICT JSON:\n{\"lines\":[\"...\"],\"word_count\":185,\"estimated_seconds\":55,\"loop_bridge\":\"...\",\"claims_to_verify\":[\"claim 1\",\"claim 2\"]}",
+        "options": {
+          "systemMessage": "You are the lead scriptwriter for Bitsnlogic. Return strict JSON only without markdown code fences."
+        }
+      },
+      "id": "w1_script_writer",
+      "name": "Script Writer (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [2020, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.output || $json;\nconst script = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) : raw;\nconst prev = $('Init Script State').first().json;\nconst currentRewriteCount = Number($('Code: Fact-Check Guard').isExecuted ? $('Code: Fact-Check Guard').last().json.nextRewriteCount : prev.rewriteCount || 0);\nconst claims = Array.isArray(script.claims_to_verify) ? script.claims_to_verify : [];\nconst searchQuery = claims.length ? claims.slice(0, 3).join(' ; ') : prev.selection.topic;\nreturn [{\n  json: {\n    selection: prev.selection,\n    lessons: prev.lessons,\n    runCount: prev.runCount,\n    script,\n    searchQuery,\n    rewriteCount: currentRewriteCount\n  }\n}];"
+      },
+      "id": "w1_extract_claims",
+      "name": "Extract Factual Claims",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2240, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"api_key\": \"{{ $env.TAVILY_API_KEY }}\",\n  \"query\": \"{{ $json.searchQuery }}\",\n  \"search_depth\": \"basic\",\n  \"max_results\": 5\n}",
+        "options": {}
+      },
+      "id": "w1_web_search",
+      "name": "Web Search Fact Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2460, 320]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Verify every factual claim in this script against the web search evidence.\n\nScript:\n{{ JSON.stringify($('Extract Factual Claims').first().json.script) }}\n\nWeb Search Evidence:\n{{ JSON.stringify($json.results || $json) }}\n\nReturn STRICT JSON:\n{\"passed\":true,\"major_flag\":false,\"claims_checked\":3,\"major_issues\":[],\"feedback\":null}",
+        "options": {
+          "systemMessage": "You are a strict technical fact-checker. Flag major_flag=true ONLY for genuinely inaccurate technical claims. Return strict JSON only."
+        }
+      },
+      "id": "w1_fact_verifier",
+      "name": "Fact-Check Verifier (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [2680, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Extract Factual Claims').first().json;\nconst raw = $json.output || $json;\nconst parsed = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) : raw;\nconst rewriteCount = Number(ctx.rewriteCount || 0);\nconst majorIssues = Array.isArray(parsed.major_issues) ? parsed.major_issues : [];\nconst hasMajorFlag = Boolean(parsed.major_flag) || majorIssues.length > 0 || parsed.passed === false;\nconst needsRewrite = hasMajorFlag && rewriteCount < 2;\nconst feedback = parsed.feedback || (majorIssues.length ? majorIssues.join('; ') : null);\n\nreturn [{\n  json: {\n    ...ctx,\n    factCheck: {\n      passed: !hasMajorFlag,\n      rewrite_count: rewriteCount,\n      claims_checked: Number(parsed.claims_checked || 0),\n      feedback\n    },\n    needsRewrite,\n    nextRewriteCount: needsRewrite ? rewriteCount + 1 : rewriteCount,\n    factCheckFeedback: feedback\n  }\n}];"
+      },
+      "id": "w1_fact_guard",
+      "name": "Code: Fact-Check Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2900, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "needs_rewrite",
+              "leftValue": "={{ $json.needsRewrite }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "w1_if_rewrite",
+      "name": "IF Needs Fact-Check Rewrite",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3120, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const styles = ['box-world', 'box-world neon', 'box-world chapters'];\nconst priorCount = Math.max(0, Number($json.runCount || 0));\nconst nextRunNumber = priorCount + 1;\nconst style = styles[priorCount % styles.length];\nconst episodeId = `e${String(nextRunNumber).padStart(2, '0')}`;\nconst ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');\nconst runId = `run_${ymd}_${episodeId}`;\n\nreturn [{\n  json: {\n    ...$json,\n    runId,\n    runNumber: nextRunNumber,\n    episodeId,\n    style\n  }\n}];"
+      },
+      "id": "w1_style_selector",
+      "name": "Code: Style Selector",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3360, 340]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO runs (run_id, run_number, episode_id, status, style, topic_id, topic, hook_id, script, fact_check)\nVALUES ($1, $2, $3, 'planned', $4, $5, $6, $7, $8::jsonb, $9::jsonb);\n\nUPDATE content_map SET status = 'in_progress', run_id = $1, updated_at = NOW() WHERE id = $5;\nUPDATE hook_bank SET times_used = times_used + 1 WHERE id = $7;\n\nSELECT $1 AS run_id, $3 AS episode_id, $4 AS style;",
+        "options": {
+          "queryReplacement": "={{ [$json.runId, $json.runNumber, $json.episodeId, $json.style, $json.selection.topic_id, $json.selection.topic, $json.selection.hook_id, JSON.stringify($json.script), JSON.stringify($json.factCheck)] }}"
+        }
+      },
+      "id": "w1_save_run",
+      "name": "Save Planned Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [3580, 340],
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Bitsnlogic Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "02 - Bitsnlogic Video Production & QA",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "w1_exec_wf2",
+      "name": "Execute Workflow 2 (Production & QA)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [3800, 340]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "w1_openai_model",
+      "name": "OpenAI Chat Model (Planning)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [1780, 600],
+      "credentials": {
+        "openAiApi": {
+          "id": "CRED_OPENAI",
+          "name": "Bitsnlogic OpenAI"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 06:00 Trigger": {
+      "main": [[{ "node": "Load Pipeline Config", "type": "main", "index": 0 }]]
+    },
+    "Test Planning Webhook": {
+      "main": [[{ "node": "Load Pipeline Config", "type": "main", "index": 0 }]]
+    },
+    "Load Pipeline Config": {
+      "main": [[{ "node": "Expand Niche Queries", "type": "main", "index": 0 }]]
+    },
+    "Expand Niche Queries": {
+      "main": [[{ "node": "YT Search Niche Shorts", "type": "main", "index": 0 }]]
+    },
+    "YT Search Niche Shorts": {
+      "main": [[{ "node": "Extract Discovered Channels", "type": "main", "index": 0 }]]
+    },
+    "Extract Discovered Channels": {
+      "main": [[{ "node": "YT Channel Uploads Playlist", "type": "main", "index": 0 }]]
+    },
+    "YT Channel Uploads Playlist": {
+      "main": [[{ "node": "Expand Uploads Playlists", "type": "main", "index": 0 }]]
+    },
+    "Expand Uploads Playlists": {
+      "main": [[{ "node": "YT Fetch Recent 30 Videos", "type": "main", "index": 0 }]]
+    },
+    "YT Fetch Recent 30 Videos": {
+      "main": [[{ "node": "Batch Video IDs", "type": "main", "index": 0 }]]
+    },
+    "Batch Video IDs": {
+      "main": [[{ "node": "YT Video Stats & Durations", "type": "main", "index": 0 }]]
+    },
+    "YT Video Stats & Durations": {
+      "main": [[{ "node": "Code: Outlier Math", "type": "main", "index": 0 }]]
+    },
+    "Code: Outlier Math": {
+      "main": [[{ "node": "IF Has Outliers", "type": "main", "index": 0 }]]
+    },
+    "IF Has Outliers": {
+      "main": [
+        [{ "node": "Hook Extractor (LLM)", "type": "main", "index": 0 }],
+        [{ "node": "Load Planning State", "type": "main", "index": 0 }]
+      ]
+    },
+    "Hook Extractor (LLM)": {
+      "main": [[{ "node": "Save Hooks to Hook Bank", "type": "main", "index": 0 }]]
+    },
+    "Save Hooks to Hook Bank": {
+      "main": [[{ "node": "Load Planning State", "type": "main", "index": 0 }]]
+    },
+    "Load Planning State": {
+      "main": [[{ "node": "Strategy Selector (LLM)", "type": "main", "index": 0 }]]
+    },
+    "Strategy Selector (LLM)": {
+      "main": [[{ "node": "Init Script State", "type": "main", "index": 0 }]]
+    },
+    "Init Script State": {
+      "main": [[{ "node": "Script Writer (LLM)", "type": "main", "index": 0 }]]
+    },
+    "Script Writer (LLM)": {
+      "main": [[{ "node": "Extract Factual Claims", "type": "main", "index": 0 }]]
+    },
+    "Extract Factual Claims": {
+      "main": [[{ "node": "Web Search Fact Check", "type": "main", "index": 0 }]]
+    },
+    "Web Search Fact Check": {
+      "main": [[{ "node": "Fact-Check Verifier (LLM)", "type": "main", "index": 0 }]]
+    },
+    "Fact-Check Verifier (LLM)": {
+      "main": [[{ "node": "Code: Fact-Check Guard", "type": "main", "index": 0 }]]
+    },
+    "Code: Fact-Check Guard": {
+      "main": [[{ "node": "IF Needs Fact-Check Rewrite", "type": "main", "index": 0 }]]
+    },
+    "IF Needs Fact-Check Rewrite": {
+      "main": [
+        [{ "node": "Script Writer (LLM)", "type": "main", "index": 0 }],
+        [{ "node": "Code: Style Selector", "type": "main", "index": 0 }]
+      ]
+    },
+    "Code: Style Selector": {
+      "main": [[{ "node": "Save Planned Run", "type": "main", "index": 0 }]]
+    },
+    "Save Planned Run": {
+      "main": [[{ "node": "Execute Workflow 2 (Production & QA)", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model (Planning)": {
+      "ai_languageModel": [
+        [{ "node": "Hook Extractor (LLM)", "type": "ai_languageModel", "index": 0 }],
+        [{ "node": "Strategy Selector (LLM)", "type": "ai_languageModel", "index": 0 }],
+        [{ "node": "Script Writer (LLM)", "type": "ai_languageModel", "index": 0 }],
+        [{ "node": "Fact-Check Verifier (LLM)", "type": "ai_languageModel", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["bitsnlogic", "shorts-pipeline", "planning"]
+}
