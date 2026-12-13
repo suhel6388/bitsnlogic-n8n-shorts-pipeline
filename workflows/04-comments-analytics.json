@@ -1,4 +1,5 @@
 {
+  "id": "BitsnlogicWF0004",
   "name": "04 - Bitsnlogic Comments & 3-Day Analytics",
   "nodes": [
     {
@@ -35,7 +36,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n  (SELECT COALESCE(jsonb_agg(p), '[]'::jsonb) FROM (SELECT youtube_video_id, title FROM posted ORDER BY published_at DESC LIMIT 20) p) AS videos,\n  (SELECT COALESCE(jsonb_agg(comment_id), '[]'::jsonb) FROM reply_drafts) AS existing_comment_ids,\n  (SELECT value FROM pipeline_config WHERE key = 'channel') AS config;",
+        "query": "SELECT\n  (SELECT COALESCE(jsonb_agg(p), '[]'::jsonb) FROM (SELECT youtube_video_id, title FROM posted WHERE published_at <= NOW() ORDER BY published_at DESC LIMIT 20) p) AS videos,\n  (SELECT COALESCE(jsonb_agg(comment_id), '[]'::jsonb) FROM reply_drafts) AS existing_comment_ids,\n  (SELECT value FROM pipeline_config WHERE key = 'channel') AS config;",
         "options": {}
       },
       "id": "w4_load_comment_ctx",
